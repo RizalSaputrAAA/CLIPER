@@ -1,79 +1,101 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="cliper">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cliper</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700&display=swap" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&display=block" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <style type="text/tailwindcss">
-  /* Build CDN Tailwind tidak mengenal warna tema daisyUI, jadi varian seperti hover: perlu didaftarkan. */
-  @theme reference {
-    --color-primary: #ffe500;
-    --color-base-content: #22221f;
+  /* Peran warna Material 3, diturunkan dari kuning subtitle di main.py. */
+  @theme {
+    --font-sans: "Roboto", "Segoe UI", sans-serif;
+    --color-primary: #6a5f00;
+    --color-on-primary: #ffffff;
+    --color-primary-container: #fbe442;
+    --color-on-primary-container: #201c00;
+    --color-secondary-container: #ece3bd;
+    --color-tertiary-container: #c4ecd2;
+    --color-on-tertiary-container: #0a2013;
+    --color-error: #b3261e;
+    --color-surface: #fdfcf6;
+    --color-surface-low: #f7f5ee;
+    --color-surface-mid: #f1efe8;
+    --color-surface-high: #ebe9e2;
+    --color-on-surface: #1c1b17;
+    --color-on-surface-variant: #4a4739;
+    --color-outline: #7b7768;
+    --color-outline-variant: #cbc7b5;
+    --color-inverse-surface: #31302b;
+    --color-inverse-on-surface: #f4f0e7;
   }
-</style>
-<style>
-  [data-theme="cliper"] {
-    color-scheme: light;
-    --color-base-100: #fff; --color-base-200: #f3f3f1; --color-base-300: #d9d9d5; --color-base-content: #22221f;
-    --color-primary: #ffe500; --color-primary-content: #22221f;
-    --color-secondary: #5f5f59; --color-secondary-content: #fff;
-    --color-accent: #fff7a8; --color-accent-content: #22221f;
-    --color-neutral: #22221f; --color-neutral-content: #fff;
-    --color-info: #5f5f59; --color-info-content: #fff;
-    --color-success: #22221f; --color-success-content: #fff;
-    --color-warning: #ffe500; --color-warning-content: #22221f;
-    --color-error: #b3261e; --color-error-content: #fff;
-    --radius-selector: .25rem; --radius-field: .25rem; --radius-box: .5rem;
-    --size-selector: .25rem; --size-field: .28125rem;
-    --border: 1px; --depth: 0; --noise: 0;
+  @layer base {
+    body { @apply bg-surface font-sans text-on-surface; }
+    button, select, summary { @apply cursor-pointer; }
+    button:disabled { @apply cursor-default opacity-40; }
+    :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
   }
-  body { font-family: "Libre Franklin", "Segoe UI", sans-serif; }
-  mark {
-    color: inherit; background: var(--color-accent); cursor: pointer;
-    padding: .16em .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  /* Lapisan hover dan tekan khas Material. */
+  @utility lapis {
+    position: relative;
+    &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; }
+    &:not(:disabled):hover::after { opacity: .08; }
+    &:not(:disabled):active::after { opacity: .12; }
   }
-  mark[aria-pressed="true"] { background: var(--color-primary); }
-  mark.ditolak { color: var(--color-secondary); text-decoration: line-through; }
-  mark.ditolak[aria-pressed="false"] { background: none; }
-  :focus-visible { outline: 2px solid var(--color-neutral); outline-offset: 2px; }
+  @layer components {
+    .ikon {
+      font-family: "Material Symbols Outlined"; font-size: 24px; line-height: 1; font-weight: 400;
+      width: 1em; height: 1em; overflow: hidden; white-space: nowrap; flex-shrink: 0; font-feature-settings: "liga";
+    }
+    .tombol { @apply lapis inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium pointer-coarse:min-h-12; }
+    .penuh { @apply bg-primary text-on-primary; }
+    .tonal { @apply bg-secondary-container text-on-surface; }
+    .teks { @apply px-3 text-primary; }
+    .label-status { @apply inline-flex min-h-8 items-center gap-2 rounded-lg px-3 py-1 text-sm font-medium; }
+    .label-status .ikon { font-size: 18px; }
+    .kolom { @apply relative block; }
+    .kolom > .nama { @apply absolute -top-2 left-3 px-1 text-xs text-on-surface-variant; background: var(--latar, var(--color-surface)); }
+    .isian { @apply min-h-14 w-full appearance-none rounded border border-outline bg-transparent px-4 text-base outline-none; }
+    .isian:focus { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
+    .menu { @apply flex flex-col items-center gap-1 text-xs font-medium text-on-surface-variant; }
+    .menu .ikon-menu { @apply lapis grid h-8 w-14 place-items-center rounded-full; }
+    .menu[aria-current="page"] { @apply text-on-surface; }
+    .menu[aria-current="page"] .ikon-menu { @apply bg-secondary-container; }
+    .menu[aria-current="page"] .ikon { font-variation-settings: "FILL" 1; }
+  }
 </style>
 </head>
-<body class="min-h-screen">
-  <header class="navbar flex-wrap gap-x-4 border-b border-base-300 bg-base-100 px-4 lg:sticky lg:top-0 lg:z-10 lg:h-16 lg:px-8">
-    <span class="text-lg font-bold">Cliper</span>
-    <nav aria-label="Menu utama" class="tabs tabs-border max-sm:order-last max-sm:w-full">
-      <a class="tab text-base-content! max-sm:first:pl-0" href="#klip">Klip</a>
-      <a class="tab text-base-content!" href="#jadwal">Jadwal</a>
-      <a class="tab text-base-content!" href="#hasil">Hasil</a>
-    </nav>
-    <button id="buka" type="button" class="btn ml-auto">Buka folder hasil</button>
+<body class="min-h-screen md:flex">
+  <div class="md:sticky md:top-0 md:flex md:h-screen md:w-24 md:shrink-0 md:flex-col md:items-center md:gap-8 md:bg-surface-low md:pt-6">
+    <button id="buka" type="button" class="lapis fixed! right-4 bottom-24 z-10 flex min-h-14 items-center gap-3 rounded-2xl bg-primary-container px-5 text-sm font-medium text-on-primary-container shadow-lg md:relative! md:inset-auto md:w-20 md:flex-col md:gap-1 md:px-1 md:py-3 md:text-xs md:shadow-none">
+      <span class="ikon" aria-hidden="true">folder_open</span>Buka folder hasil</button>
     <input id="folder" type="file" webkitdirectory multiple hidden>
-  </header>
-  <main id="isi"></main>
+    <nav aria-label="Menu utama" class="fixed inset-x-0 bottom-0 z-10 grid h-20 grid-cols-3 bg-surface-mid pt-3 md:static md:flex md:h-auto md:flex-col md:gap-3 md:bg-transparent md:pt-0">
+      <a class="menu" href="#klip"><span class="ikon-menu"><span class="ikon" aria-hidden="true">movie</span></span>Klip</a>
+      <a class="menu" href="#jadwal"><span class="ikon-menu"><span class="ikon" aria-hidden="true">calendar_month</span></span>Jadwal</a>
+      <a class="menu" href="#hasil"><span class="ikon-menu"><span class="ikon" aria-hidden="true">bar_chart</span></span>Hasil</a>
+    </nav>
+  </div>
+  <main id="isi" class="min-w-0 pb-44 md:flex-1 md:pb-0"></main>
 
-  <dialog id="dialog-akun" class="modal" aria-labelledby="judul-akun">
-    <div class="modal-box">
-      <h2 id="judul-akun" class="text-xl font-bold">Tambah akun</h2>
-      <p class="mt-2 text-secondary">Akun baru dicatat, belum tersambung ke platformnya. Jangan masukkan kata sandi.</p>
-      <form data-form="akun" class="mt-5 grid gap-4">
-        <label class="font-semibold">Nama akun<input name="nama" required maxlength="60" class="input mt-2 w-full font-normal"></label>
-        <label class="font-semibold">Platform<select name="platform" class="select mt-2 w-full font-normal"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option></select></label>
-        <label class="font-semibold">Topik<input name="niche" required maxlength="80" class="input mt-2 w-full font-normal"></label>
-        <div class="mt-2 flex justify-end gap-2">
-          <button type="button" data-aksi="tutup-akun" class="btn btn-ghost">Batal</button>
-          <button class="btn btn-neutral">Tambah akun</button>
-        </div>
-      </form>
-    </div>
-    <form method="dialog" class="modal-backdrop"><button>Tutup</button></form>
+  <dialog id="dialog-akun" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-surface-high p-6 text-on-surface backdrop:bg-black/40" style="--latar: var(--color-surface-high)" aria-labelledby="judul-akun">
+    <h2 id="judul-akun" class="text-2xl">Tambah akun</h2>
+    <p class="mt-3 text-sm text-on-surface-variant">Akun baru dicatat, belum tersambung ke platformnya. Jangan masukkan kata sandi.</p>
+    <form data-form="akun" class="mt-6 grid gap-5">
+      <label class="kolom"><span class="nama">Nama akun</span><input name="nama" required maxlength="60" class="isian"></label>
+      <label class="kolom"><span class="nama">Platform</span><select name="platform" class="isian pr-12"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+      <label class="kolom"><span class="nama">Topik</span><input name="niche" required maxlength="80" class="isian"></label>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-aksi="tutup-akun" class="tombol teks">Batal</button>
+        <button class="tombol penuh">Tambah akun</button>
+      </div>
+    </form>
   </dialog>
 
-  <div id="pesan" role="status" class="pointer-events-none fixed inset-x-4 bottom-5 z-20 mx-auto w-fit max-w-lg rounded-field bg-neutral px-4 py-3 text-neutral-content opacity-0 motion-safe:transition-opacity"></div>
+  <div id="pesan" role="status" class="pointer-events-none fixed inset-x-4 bottom-24 z-20 mx-auto w-fit max-w-lg rounded bg-inverse-surface px-4 py-3.5 text-sm text-inverse-on-surface opacity-0 motion-safe:transition-opacity md:bottom-6"></div>
   <noscript>Halaman ini membutuhkan JavaScript.</noscript>
   <script src="app.js"></script>
 </body>
