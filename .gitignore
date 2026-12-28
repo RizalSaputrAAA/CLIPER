@@ -1,0 +1,9 @@
+# Video sumber dan hasil potongan terlalu besar untuk GitHub
+video/
+hasil_*/
+
+# Tangkapan layar chat pribadi
+ss/
+
+__pycache__/
+.venv/

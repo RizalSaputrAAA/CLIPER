@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="cliper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cliper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  /* Build CDN Tailwind tidak mengenal warna tema daisyUI, jadi varian seperti hover: perlu didaftarkan. */
+  @theme reference {
+    --color-primary: #ffe500;
+    --color-base-content: #22221f;
+  }
+</style>
+<style>
+  [data-theme="cliper"] {
+    color-scheme: light;
+    --color-base-100: #fff; --color-base-200: #f3f3f1; --color-base-300: #d9d9d5; --color-base-content: #22221f;
+    --color-primary: #ffe500; --color-primary-content: #22221f;
+    --color-secondary: #5f5f59; --color-secondary-content: #fff;
+    --color-accent: #fff7a8; --color-accent-content: #22221f;
+    --color-neutral: #22221f; --color-neutral-content: #fff;
+    --color-info: #5f5f59; --color-info-content: #fff;
+    --color-success: #22221f; --color-success-content: #fff;
+    --color-warning: #ffe500; --color-warning-content: #22221f;
+    --color-error: #b3261e; --color-error-content: #fff;
+    --radius-selector: .25rem; --radius-field: .25rem; --radius-box: .5rem;
+    --size-selector: .25rem; --size-field: .28125rem;
+    --border: 1px; --depth: 0; --noise: 0;
+  }
+  body { font-family: "Libre Franklin", "Segoe UI", sans-serif; }
+  mark {
+    color: inherit; background: var(--color-accent); cursor: pointer;
+    padding: .16em .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
+  mark[aria-pressed="true"] { background: var(--color-primary); }
+  mark.ditolak { color: var(--color-secondary); text-decoration: line-through; }
+  mark.ditolak[aria-pressed="false"] { background: none; }
+  :focus-visible { outline: 2px solid var(--color-neutral); outline-offset: 2px; }
+</style>
+</head>
+<body class="min-h-screen">
+  <header class="navbar flex-wrap gap-x-4 border-b border-base-300 bg-base-100 px-4 lg:sticky lg:top-0 lg:z-10 lg:h-16 lg:px-8">
+    <span class="text-lg font-bold">Cliper</span>
+    <nav aria-label="Menu utama" class="tabs tabs-border max-sm:order-last max-sm:w-full">
+      <a class="tab text-base-content! max-sm:first:pl-0" href="#klip">Klip</a>
+      <a class="tab text-base-content!" href="#jadwal">Jadwal</a>
+      <a class="tab text-base-content!" href="#hasil">Hasil</a>
+    </nav>
+    <button id="buka" type="button" class="btn ml-auto">Buka folder hasil</button>
+    <input id="folder" type="file" webkitdirectory multiple hidden>
+  </header>
+  <main id="isi"></main>
+
+  <dialog id="dialog-akun" class="modal" aria-labelledby="judul-akun">
+    <div class="modal-box">
+      <h2 id="judul-akun" class="text-xl font-bold">Tambah akun</h2>
+      <p class="mt-2 text-secondary">Akun baru dicatat, belum tersambung ke platformnya. Jangan masukkan kata sandi.</p>
+      <form data-form="akun" class="mt-5 grid gap-4">
+        <label class="font-semibold">Nama akun<input name="nama" required maxlength="60" class="input mt-2 w-full font-normal"></label>
+        <label class="font-semibold">Platform<select name="platform" class="select mt-2 w-full font-normal"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option></select></label>
+        <label class="font-semibold">Topik<input name="niche" required maxlength="80" class="input mt-2 w-full font-normal"></label>
+        <div class="mt-2 flex justify-end gap-2">
+          <button type="button" data-aksi="tutup-akun" class="btn btn-ghost">Batal</button>
+          <button class="btn btn-neutral">Tambah akun</button>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>Tutup</button></form>
+  </dialog>
+
+  <div id="pesan" role="status" class="pointer-events-none fixed inset-x-4 bottom-5 z-20 mx-auto w-fit max-w-lg rounded-field bg-neutral px-4 py-3 text-neutral-content opacity-0 motion-safe:transition-opacity"></div>
+  <noscript>Halaman ini membutuhkan JavaScript.</noscript>
+  <script src="app.js"></script>
+</body>
+</html>
