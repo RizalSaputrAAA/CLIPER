@@ -65,6 +65,7 @@ const terjadwal = (k) => S.jadwal.some((j) => j.klipId === k.id && j.status === 
 
 function labelStatus(k) {
   const j = S.jadwal.filter((x) => x.klipId === k.id);
+  if (j.some((x) => x.kirim === "gagal")) return `<span class="label-status ml-auto border border-current">${ikon("error")}Gagal dikirim</span>`;
   const tayang = j.filter((x) => x.status === "diposting").length;
   const antre = j.filter((x) => x.status === "antre").sort((a, b) => a.waktu.localeCompare(b.waktu));
   const [gambarIkon, teks, warna] = antre.length ? ["schedule", singkat(antre[0].waktu), "bg-secondary-container text-on-surface"]
@@ -141,8 +142,9 @@ function tindakan(k) {
       <button type="button" id="tolak" data-aksi="status" data-nilai="tolak" class="tombol teks">Tolak</button></div>`;
   if (!S.akun.length) return `<button type="button" data-aksi="buka-akun" class="tombol penuh mt-5 w-full">${ikon("person_add")}Tambah akun untuk menjadwalkan</button>${lain}`;
   return `<form data-form="jadwal" class="mt-6 grid gap-5">
-      <label class="kolom"><span class="nama">Akun</span><select name="akun" class="isian truncate pr-12">${S.akun.map((a) => `<option value="${esc(a.id)}">${esc(a.nama)}, ${esc(a.platform)}</option>`).join("")}</select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+      <label class="kolom"><span class="nama">Akun</span><select name="akun" class="isian truncate pr-12">${S.akun.map((a) => `<option value="${esc(a.id)}">${esc(a.nama)}, ${esc(a.platform)}${a.terhubung ? " (otomatis)" : ""}</option>`).join("")}</select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
       <label class="kolom"><span class="nama">Waktu</span><input name="waktu" type="datetime-local" required value="${hariKe(1, 19)}" class="isian"></label>
+      ${S.akun.some((a) => a.terhubung) ? `<p class="px-3 text-sm text-on-surface-variant">Akun bertanda otomatis: klip langsung diunggah ke YouTube dan tayang untuk umum pada waktu ini. Caption menjadi judulnya.</p>` : ""}
       <button class="tombol penuh">${ikon("event_available")}${setuju ? "Jadwalkan" : "Setujui dan jadwalkan"}</button>
     </form>${lain}`;
 }
@@ -162,7 +164,7 @@ function panel(k, daftar) {
       <label class="kolom mt-6"><span class="nama">Caption</span><textarea id="caption" rows="3" class="isian py-4">${esc(k.caption)}</textarea></label>
       <div class="flex flex-wrap items-center gap-1"><button type="button" id="salin" data-aksi="salin" class="tombol teks">${ikon("content_copy")}Salin caption</button>
       ${berkasVideo.has(k.id) ? `<a id="unduh" class="tombol teks" href="${esc(alamatUnduh(k))}" download="${esc(`${k.sumberId}_${k.file}`)}">Unduh klip</a>` : ""}</div>
-      ${jadwal.length ? `<ul class="mt-2 px-3 text-sm">${jadwal.map((j) => `<li class="py-0.5"><span class="font-medium">${esc(cariAkun(j.akunId)?.nama)}</span>, ${j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
+      ${jadwal.length ? `<ul class="mt-2 px-3 text-sm">${jadwal.map((j) => `<li class="py-0.5"><span class="font-medium">${esc(cariAkun(j.akunId)?.nama)}</span>, ${j.kirim === "gagal" ? "gagal dikirim" : j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
       ${tindakan(k)}
     </div>`;
 }
@@ -209,14 +211,14 @@ function kalender() {
   const baris = S.akun.map((a) => `
     <tr class="border-t border-outline-variant align-top">
       <th scope="row" class="h-28 p-4 text-left font-normal"><span class="block font-medium">${esc(a.nama)}</span><span class="block text-sm text-on-surface-variant">${esc(a.platform)}</span><span class="block text-sm text-on-surface-variant">${esc(a.niche)}</span>
-        ${S.jadwal.some((j) => j.akunId === a.id) ? "" : `<button type="button" data-aksi="hapus-akun" data-id="${esc(a.id)}" class="tombol teks -ml-3" aria-label="Hapus akun ${esc(a.nama)}">Hapus</button>`}</th>
+        ${a.terhubung ? `<button type="button" data-aksi="putuskan" data-id="${esc(a.id)}" class="tombol teks -ml-3" aria-label="Putuskan akun ${esc(a.nama)}">Putuskan</button>` : S.jadwal.some((j) => j.akunId === a.id) ? "" : `<button type="button" data-aksi="hapus-akun" data-id="${esc(a.id)}" class="tombol teks -ml-3" aria-label="Hapus akun ${esc(a.nama)}">Hapus</button>`}</th>
       ${hari.map((h) => `<td class="border-l border-outline-variant p-1">${S.jadwal
         .filter((j) => j.akunId === a.id && j.waktu.slice(0, 10) === h)
         .sort((x, y) => x.waktu.localeCompare(y.waktu))
         .map((j) => {
           const tayang = j.status === "diposting";
           return `<button type="button" data-aksi="lihat" data-id="${esc(j.klipId)}" class="lapis mb-1 block min-h-12 w-full rounded-lg p-2 text-left text-sm leading-5 ${tayang ? "bg-tertiary-container text-on-tertiary-container" : "bg-secondary-container"}">
-            <span class="block font-medium">${j.waktu.slice(11).replace(":", ".")}${tayang ? " tayang" : ""}</span><span class="line-clamp-3">${esc(cariKlip(j.klipId)?.judul)}</span></button>`;
+            <span class="block font-medium">${j.waktu.slice(11).replace(":", ".")}${tayang ? " tayang" : ""}</span><span class="line-clamp-3">${esc(cariKlip(j.klipId)?.judul ?? j.judul)}</span></button>`;
         }).join("")}</td>`).join("")}
     </tr>`).join("");
   return `<div class="mt-6 overflow-x-auto rounded-2xl bg-surface-low" tabindex="0" role="region" aria-label="Jadwal tujuh hari per akun">
@@ -226,9 +228,26 @@ function kalender() {
     </table></div>`;
 }
 
+function barisKirim(j) {
+  const gagal = j.kirim === "gagal";
+  const keadaan = gagal ? `<span class="font-medium text-error">${esc(j.pesan)}</span>`
+    : j.kirim === "antre" ? "menunggu giliran diunggah"
+    : j.kirim === "mengirim" ? `mengunggah ${j.persen}%`
+    : j.status === "diposting" ? "sudah tayang" : `sudah di YouTube, tayang ${tanggal(j.waktu)}`;
+  const hapus = (teks) => `<button type="button" data-aksi="hapus-kiriman" data-id="${esc(j.id)}" class="tombol teks">${teks}</button>`;
+  return `<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-low px-4 py-3">
+      <span class="${gagal ? "text-error" : "text-on-surface-variant"}">${ikon(gagal ? "error" : j.status === "diposting" ? "check_circle" : "schedule")}</span>
+      <span class="min-w-0 flex-1 basis-60 break-words"><span class="block">${esc(j.judul)}</span><span class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}, ${keadaan}</span></span>
+      <span class="flex flex-wrap gap-1">${j.kirim === "terkirim"
+        ? `${hapus("Hapus catatan")}<a class="tombol tonal" target="_blank" rel="noopener" href="https://studio.youtube.com/video/${encodeURIComponent(j.video)}/edit">Buka di YouTube Studio</a>`
+        : j.kirim === "mengirim" ? "" : `${hapus("Batalkan")}${gagal ? `<button type="button" data-aksi="ulang-kiriman" data-id="${esc(j.id)}" class="tombol tonal">Coba lagi</button>` : ""}`}</span>
+    </li>`;
+}
+
 function halamanJadwal() {
   const kini = lokal(new Date());
-  const antre = S.jadwal.filter((j) => j.status === "antre").sort((a, b) => a.waktu.localeCompare(b.waktu));
+  const antre = S.jadwal.filter((j) => j.status === "antre" && !j.kirim).sort((a, b) => a.waktu.localeCompare(b.waktu));
+  const otomatis = S.jadwal.filter((j) => j.kirim).sort((a, b) => b.waktu.localeCompare(a.waktu));
   const sisa = belumTerjadwal().length;
   const bulan = (n) => new Date(hariKe(n, 0)).toLocaleDateString("id-ID", { day: "numeric", month: "long" });
   const isi = antre.map((j) => {
@@ -244,13 +263,17 @@ function halamanJadwal() {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-[28px] leading-9">${bulan(0)} sampai ${bulan(6)}</h1>
       <div class="flex flex-wrap gap-2">
+        ${pakaiServer ? `<button type="button" id="hubungkan" data-aksi="hubungkan" class="tombol tonal">${ikon("person_add")}Hubungkan YouTube</button>` : ""}
         <button type="button" id="tambah-akun" data-aksi="buka-akun" class="tombol tonal">${ikon("person_add")}Tambah akun</button>
         ${sisa && S.akun.length ? `<button type="button" id="bagi" data-aksi="bagi" class="tombol penuh">${ikon("shuffle")}Bagikan ${sisa} klip ke akun</button>` : ""}
       </div>
     </div>
     ${S.akun.length ? kalender() : `<p class="mt-6">Belum ada akun. Tambah akun pertama untuk mulai menjadwalkan.</p>`}
-    <h2 class="mt-8 text-[22px]">Perlu diunggah</h2>
-    <p class="mt-1 mb-4 text-sm text-on-surface-variant">Posting otomatis belum tersambung. Unggah klipnya sendiri, lalu tandai di sini.</p>
+    ${otomatis.length ? `<h2 class="mt-8 text-[22px]">Dikirim otomatis</h2>
+    <p class="mt-1 mb-4 text-sm text-on-surface-variant">Biarkan Cliper terbuka sampai unggahan selesai. Setelah itu YouTube yang menayangkannya, jadi laptop boleh mati.</p>
+    <ul class="grid gap-2">${otomatis.map(barisKirim).join("")}</ul>` : ""}
+    <h2 class="mt-8 text-[22px]">Perlu diunggah sendiri</h2>
+    <p class="mt-1 mb-4 text-sm text-on-surface-variant">Untuk akun yang belum terhubung. Unggah klipnya, lalu tandai di sini.</p>
     ${isi ? `<ul class="grid gap-2">${isi}</ul>` : `<p>Tidak ada antrean. <a class="font-medium text-primary underline" href="#klip">Tinjau klip</a> lalu jadwalkan.</p>`}
   </div>`;
 }
@@ -264,7 +287,7 @@ function halamanHasil() {
     <p class="mt-1 text-sm text-on-surface-variant">Isi angkanya sendiri sampai akun tersambung.</p>
     <ul class="mt-6 divide-y divide-outline-variant rounded-2xl bg-surface-low px-4" style="--latar: var(--color-surface-low)">${pos.map((j) => `
       <li class="grid items-center gap-x-8 gap-y-3 py-5 md:grid-cols-[1fr_1fr_9rem]">
-        <div class="min-w-0"><p>${esc(cariKlip(j.klipId)?.judul)}</p><p class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama)}, ${esc(cariAkun(j.akunId)?.platform)}</p></div>
+        <div class="min-w-0"><p>${esc(cariKlip(j.klipId)?.judul ?? j.judul)}</p><p class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama)}, ${esc(cariAkun(j.akunId)?.platform)}</p></div>
         <div class="h-3 rounded-full bg-surface-high" aria-hidden="true"><div class="h-full rounded-full bg-primary" style="width:${(j.views || 0) / puncak * 100}%"></div></div>
         <label class="kolom"><span class="nama">Views</span><input type="number" min="0" step="1" data-views="${esc(j.id)}" id="views-${esc(j.id)}" value="${j.views ?? ""}" class="isian tabular-nums"></label>
       </li>`).join("")}</ul></div>`;
@@ -314,6 +337,7 @@ const AKSI = {
   "tutup-proses"() { $("#dialog-proses").close(); },
   "tutup-akun"() { $("#dialog-akun").close(); },
   lihat(d) {
+    if (!cariKlip(d.id)) return pesan("Klip ini sudah tidak ada di Cliper.");
     klipAktif = d.id;
     sumberAktif = cariKlip(d.id).sumberId;
     location.hash = "klip";
@@ -338,7 +362,13 @@ const AKSI = {
   "hapus-akun"(d) { S.akun = S.akun.filter((a) => a.id !== d.id); ubah("Akun dihapus"); },
   diposting(d) { S.jadwal.find((j) => j.id === d.id).status = "diposting"; ubah("Ditandai sudah tayang. Isi views di halaman Hasil."); },
   batal(d) { S.jadwal = S.jadwal.filter((j) => j.id !== d.id); ubah("Jadwal dibatalkan"); },
-  bagi() {
+  async hubungkan() {
+    try { location.href = (await api("/api/youtube/hubungkan", {})).alamat; } catch (e) { pesan(e.message); }
+  },
+  putuskan: (d) => ubahPosting(`/api/youtube/${encodeURIComponent(d.id)}`, "DELETE", "Akun diputus"),
+  "hapus-kiriman": (d) => ubahPosting(`/api/posting/${encodeURIComponent(d.id)}`, "DELETE", "Dihapus dari daftar"),
+  "ulang-kiriman": (d) => ubahPosting(`/api/posting/${encodeURIComponent(d.id)}/ulang`, "POST", "Dikirim ulang"),
+  async bagi() {
     const daftar = belumTerjadwal();
     // Akun dengan jadwal paling sedikit mendapat giliran lebih dulu.
     const beban = (a) => S.jadwal.filter((j) => j.akunId === a.id).length;
@@ -346,7 +376,8 @@ const AKSI = {
       const akun = [...S.akun].sort((a, b) => beban(a) - beban(b))[0];
       let n = 1;
       while (S.jadwal.some((j) => j.akunId === akun.id && j.waktu.slice(0, 10) === hariKe(n, 19).slice(0, 10))) n++;
-      tambahJadwal(k.id, akun.id, hariKe(n, 19));
+      if (!akun.terhubung) tambahJadwal(k.id, akun.id, hariKe(n, 19));
+      else try { await kirimKlip(k, akun, hariKe(n, 19)); } catch (e) { return ubah(e.message); }
     }
     ubah(`${daftar.length} klip dijadwalkan`);
   },
@@ -391,6 +422,14 @@ document.addEventListener("submit", (e) => {
     if (S.jadwal.some((j) => j.klipId === klipAktif && j.akunId === f.akun)) return pesan("Klip ini sudah dijadwalkan ke akun itu.");
     const platform = cariAkun(f.akun).platform;
     const kembar = S.jadwal.some((j) => j.klipId === klipAktif && cariAkun(j.akunId)?.platform === platform);
+    if (cariAkun(f.akun).terhubung) {
+      const k = cariKlip(klipAktif), tombol = e.target.querySelector("button");
+      tombol.disabled = true;
+      kirimKlip(k, cariAkun(f.akun), f.waktu).then(
+        () => { k.status = "setuju"; ubah("Klip disetujui dan mulai diunggah ke YouTube. Kemajuannya ada di halaman Jadwal."); },
+        (salah) => { tombol.disabled = false; pesan(salah.message); });
+      return;
+    }
     cariKlip(klipAktif).status = "setuju";
     tambahJadwal(klipAktif, f.akun, f.waktu);
     ubah(kembar ? `Dijadwalkan. Klip ini juga ada di akun ${platform} lain, jadi bisa dianggap spam.` : "Klip dijadwalkan");
@@ -482,10 +521,10 @@ $("#folder").addEventListener("change", async (e) => {
 
 // Dengan server: memproses video langsung dari halaman
 
-async function api(alamat, isi) {
+async function api(alamat, isi, cara = "POST") {
   let r;
   try {
-    r = await fetch(alamat, isi && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isi) });
+    r = await fetch(alamat, isi && { method: cara, headers: { "Content-Type": "application/json" }, body: JSON.stringify(isi) });
   } catch {
     throw new Error("Server tidak menjawab. Jalankan lagi jalankan.bat.");
   }
@@ -624,6 +663,49 @@ async function pantauProses() {
   }
 }
 
+// Akun yang terhubung dan kiriman otomatis disimpan server; di sini hanya salinannya.
+function pasangPosting(p) {
+  const kini = lokal(new Date());
+  const lama = new Map(S.jadwal.map((j) => [j.id, j]));
+  S.akun = S.akun.filter((a) => !a.terhubung).concat(p.akun.map((a) => ({
+    id: a.id, nama: a.nama, platform: "YouTube Shorts", terhubung: true,
+    niche: a.putus ? "Izin berakhir, hubungkan lagi" : "Terhubung",
+  })));
+  S.jadwal = S.jadwal.filter((j) => !j.kirim).concat(p.antrean.map((d) => {
+    const waktu = lokal(new Date(d.waktu));
+    return {
+      id: d.id, klipId: d.klip, akunId: d.kanal, waktu, judul: d.judul, kirim: d.status,
+      persen: d.persen, pesan: d.pesan, video: d.video, views: lama.get(d.id)?.views ?? null,
+      status: d.status === "terkirim" && waktu <= kini ? "diposting" : "antre",
+    };
+  }));
+  simpan();
+  if (p.antrean.some((d) => ["antre", "mengirim"].includes(d.status))) pantauPosting();
+}
+
+let tundaPosting;
+function pantauPosting() {
+  clearTimeout(tundaPosting);
+  tundaPosting = setTimeout(async () => {
+    const keadaan = () => S.jadwal.map((j) => j.kirim).join();
+    const dulu = keadaan();
+    try { pasangPosting(await api("/api/posting")); } catch { return pantauPosting(); }
+    // Di halaman klip, menggambar ulang akan menghentikan video yang sedang ditonton.
+    if (location.hash === "#jadwal" || dulu !== keadaan()) gambar();
+  }, 2000);
+}
+
+async function ubahPosting(alamat, cara, teks) {
+  try { pasangPosting(await api(alamat, {}, cara)); ubah(teks); } catch (e) { pesan(e.message); }
+}
+
+async function kirimKlip(k, akun, waktu) {
+  if (!berkasVideo.has(k.id)) throw new Error("Video klip ini sudah diganti atau dihapus, jadi tidak bisa dikirim.");
+  pasangPosting(await api("/api/posting", {
+    klip: k.id, sumber: k.sumberId, berkas: k.file, kanal: akun.id, caption: k.caption, waktu: new Date(waktu).toISOString(),
+  }));
+}
+
 // Web online tidak punya server.py, jadi klip dibaca dari folder tayang/ yang ikut di-deploy.
 async function muatTayangan() {
   let semua;
@@ -646,12 +728,17 @@ async function sambungServer() {
   $("#buka span:last-child").textContent = "Proses video";
   try {
     for (const nama of await api("/api/hasil")) await muatHasil(nama);
-    simpan();
+    pasangPosting(await api("/api/posting"));
     if ((await api("/api/proses")).jalan) pantauProses();
   } catch (e) { pesan(e.message); }
   gambar();
 }
 
+const kabar = new URLSearchParams(location.search).get("kabar");
+if (kabar) {
+  pesan(kabar);
+  history.replaceState(null, "", location.pathname + location.hash);
+}
 window.addEventListener("hashchange", () => { gambar(); window.scrollTo(0, 0); });
 gambar();
 sambungServer();

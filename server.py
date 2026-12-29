@@ -16,17 +16,21 @@ import threading
 import time
 import webbrowser
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlencode
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import ClientDisconnect
 
+from posting.antrean import Antrean
+from posting.youtube import Gagal, Sementara, YouTube
 from proses.tautan import sah
 
 AKAR = Path(__file__).resolve().parent
@@ -108,12 +112,25 @@ class Tautan(BaseModel):
     tautan: str = Field(max_length=500)
 
 
+class Kiriman(BaseModel):
+    klip: str = Field(max_length=300)
+    sumber: str = Field(max_length=200)
+    berkas: str = Field(pattern=r"^klip_\d+\.mp4$")
+    kanal: str = Field(max_length=100)
+    caption: str = Field(max_length=4900)
+    waktu: datetime
+
+
 def buat_aplikasi(folder, port):
     kerja = Pekerjaan(folder)
+    youtube = YouTube(AKAR / ".env", AKAR / ".akun")
+    antrean = Antrean(folder / ".posting", youtube)
 
     @asynccontextmanager
     async def hidup(_):
+        antrean.jalankan()
         yield
+        antrean.tutup()
         kerja.batal()
 
     app = FastAPI(lifespan=hidup, docs_url=None, redoc_url=None, openapi_url=None)
@@ -128,6 +145,11 @@ def buat_aplikasi(folder, port):
         jawaban = await lanjut(request)
         jawaban.headers["Cache-Control"] = "no-cache"
         return jawaban
+
+    @app.exception_handler(Gagal)
+    @app.exception_handler(Sementara)
+    async def tolak(_, salah):
+        return JSONResponse({"detail": str(salah)}, 400)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -220,6 +242,66 @@ def buat_aplikasi(folder, port):
         if not f.is_file():
             raise HTTPException(404)
         return FileResponse(f, media_type="video/mp4", filename=f"{nama}_{berkas}" if unduh else None)
+
+    # Posting
+
+    @app.get("/api/posting")
+    def lihat_posting():
+        return {"siap": youtube.siap(), "akun": youtube.akun(), "antrean": antrean.lihat()}
+
+    @app.post("/api/youtube/hubungkan")
+    def hubungkan():
+        return {"alamat": youtube.mulai_hubungkan(f"http://127.0.0.1:{port}/api/youtube/kembali")}
+
+    @app.get("/api/youtube/kembali")
+    def kembali(state: str = "", code: str = "", error: str = ""):
+        try:
+            if error or not code:
+                raise Gagal("Akun YouTube tidak jadi dihubungkan.")
+            hasil = f"Akun {youtube.selesai_hubungkan(state, code)} terhubung"
+        except (Gagal, Sementara) as salah:
+            hasil = str(salah)
+        return RedirectResponse(f"/?{urlencode({'kabar': hasil})}#jadwal", 303)
+
+    @app.delete("/api/youtube/{kanal}")
+    def putuskan(kanal: str):
+        if any(d["kanal"] == kanal and d["status"] in ("antre", "mengirim") for d in antrean.lihat()):
+            raise Gagal("Masih ada klip yang sedang dikirim ke akun ini.")
+        youtube.putuskan(kanal)
+        return lihat_posting()
+
+    @app.post("/api/posting")
+    def kirim(k: Kiriman):
+        f = cari_hasil(k.sumber)
+        daftar = json.loads((f / "daftar_klip.json").read_text(encoding="utf-8"))
+        # Video bisa diproses ulang di jendela lain. Yang terkirim harus klip yang benar-benar disetujui.
+        if not any(d["file"] == k.berkas and f"{k.sumber}@{d['mulai']:.10g}+{d['durasi']:.10g}" == k.klip for d in daftar):
+            raise HTTPException(409, "Klip ini sudah diganti. Muat ulang halaman, lalu tinjau lagi.")
+        if k.kanal not in {a["id"] for a in youtube.akun()}:
+            raise Gagal("Akun YouTube ini sudah tidak terhubung.")
+        if k.waktu.tzinfo is None:
+            raise HTTPException(422, "Waktu tayang harus menyertakan zona waktu.")
+        waktu = k.waktu.astimezone(timezone.utc)
+        if waktu > datetime.now(timezone.utc) + timedelta(days=365):
+            raise Gagal("Waktu tayang paling jauh satu tahun lagi.")
+        caption = k.caption.replace("<", "").replace(">", "").strip()
+        judul = " ".join(caption.split())
+        if not judul:
+            raise Gagal("Caption masih kosong. Caption dipakai sebagai judul di YouTube.")
+        if len(judul) > 100:
+            judul = judul[:97].rsplit(" ", 1)[0] + "..."
+        antrean.tambah(k.klip, f / k.berkas, k.kanal, judul, caption, waktu.strftime("%Y-%m-%dT%H:%M:%S+00:00"))
+        return lihat_posting()
+
+    @app.post("/api/posting/{nomor}/ulang")
+    def ulang(nomor: str):
+        antrean.ulang(nomor)
+        return lihat_posting()
+
+    @app.delete("/api/posting/{nomor}")
+    def hapus_kiriman(nomor: str):
+        antrean.hapus(nomor)
+        return lihat_posting()
 
     app.mount("/", StaticFiles(directory=AKAR / "web", html=True))
     return app

@@ -109,6 +109,25 @@ Server hanya bisa dibuka dari laptop ini, jadi belum memakai kode rahasia. Pemer
 
 Jalur untuk editor, akun, dan jadwal dirinci saat fiturnya dikerjakan.
 
+## Posting (fitur 2)
+
+Keputusan pengguna: klip ditinjau dan disetujui dulu, baru dikirim. Dimulai dari YouTube Shorts lewat API resmi, tanpa Upload-Post.
+
+- `posting/youtube.py`: menghubungkan akun (OAuth, aplikasi Desktop) dan mengunggah bertahap. `posting/antrean.py`: antrean di `video/.posting/`.
+- Video diunggah saat disetujui dengan `publishAt`, sehingga YouTube yang menayangkannya dan laptop boleh mati. Jadwal kurang dari 10 menit langsung publik.
+- Sebelum mengirim atau melanjutkan, Cliper bertanya ke YouTube sampai mana unggahannya, supaya tidak ada video ganda.
+- Izin yang diminta hanya mengunggah dan membaca. Membatalkan video yang sudah terkirim dilakukan di YouTube Studio.
+- Izin akun disimpan di `.akun/`, di luar Git.
+- Status aplikasi di Google Cloud harus "In production". Dalam status "Testing", izin berakhir setelah 7 hari.
+
+| metode dan jalur | tugas |
+| --- | --- |
+| GET /api/posting | akun dan antrean |
+| POST /api/youtube/hubungkan, GET /api/youtube/kembali | menghubungkan akun |
+| DELETE /api/youtube/{kanal} | memutuskan akun |
+| POST /api/posting | mengirim klip yang disetujui |
+| POST /api/posting/{id}/ulang, DELETE /api/posting/{id} | mengulang, menghapus dari daftar |
+
 ## Skema
 
 `schema.sql` berisi 5 tabel dan belum dijalankan di mana pun. Fitur 1 tidak memakai database. Perlu tidaknya Supabase diputuskan di fitur 2.
@@ -142,7 +161,8 @@ Disimpan di `.env`, yang sudah masuk `.gitignore`. Kunci bernama sama di pengatu
 | --- | --- | --- |
 | 1 | Groq (`GROQ_API_KEY`) | ada paket gratis; harga berbayar $0,04 per jam audio |
 | 1 | Gemini (`GEMINI_API_KEY`) | ada paket gratis |
-| 2 | Upload-Post | gratis 10 kiriman per bulan tanpa TikTok; Basic $24 per bulan |
+| 2 | Google Cloud, YouTube Data API v3 (`YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`) | gratis, 100 unggahan per hari |
+| 2 | Upload-Post, hanya bila TikTok dibutuhkan | gratis 10 kiriman per bulan tanpa TikTok; Basic $24 per bulan |
 | 4 | Gemini | gambar AI kemungkinan berbayar, diperiksa saat fitur dikerjakan |
 | 5 | fal.ai, ElevenLabs | sekitar $0,65 sampai $2 per video menurut OpenShorts |
 
@@ -157,7 +177,7 @@ Berhenti dan menunggu persetujuan pengguna setelah setiap fitur.
    4. Bingkai mengikuti wajah dan enkoder Intel
    5. Tautan YouTube, dengan unggah file sebagai cadangan
    6. Uji dengan `video.mkv`, lalu laporkan waktu dan hasilnya
-2. **Posting dan jadwal** (S05). Didahulukan karena menjadi inti permintaan. Jadwal di laptop hanya berjalan saat laptop menyala, kecuali penjadwalan diserahkan ke layanan posting.
+2. **Posting dan jadwal** (S05). Didahulukan karena menjadi inti permintaan. YouTube Shorts dulu, lalu IG Reels, lalu TikTok.
 3. **Editor klip** (S04)
 4. **YouTube Studio** (S07)
 5. **AI Shorts** (S08)

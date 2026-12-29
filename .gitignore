@@ -10,3 +10,6 @@ __pycache__/
 
 # Kunci API
 .env
+
+# Izin akun media sosial
+.akun/

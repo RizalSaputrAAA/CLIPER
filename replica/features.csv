@@ -14,8 +14,8 @@ Editor potongan per kata,editor,must,yes,no,
 Tulisan hook,proses,must,yes,partial,"Tampil di video; belum bisa diubah, menunggu editor"
 Pilih momen dengan LLM,proses,must,yes,yes,Gemini; model kedua dipakai bila yang pertama penuh
 Bingkai mengikuti wajah,proses,must,yes,yes,"MediaPipe, 3 frame per detik"
-Jadwalkan klip,posting,must,yes,partial,Baru berupa catatan
-Posting otomatis ke akun,posting,must,yes,no,Tujuan utama dosen; TikTok perlu paket berbayar Upload-Post
+Jadwalkan klip,posting,must,yes,partial,YouTube otomatis; akun lain masih catatan
+Posting otomatis ke akun,posting,must,yes,partial,YouTube jadi tetapi belum diuji dengan akun asli; IG dan TikTok belum
 Views per klip,posting,could,yes,partial,Diisi manual
 Beberapa gaya subtitle,editor,could,yes,no,
 Dua pembicara ditumpuk,proses,could,yes,no,
