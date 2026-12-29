@@ -4,14 +4,17 @@ Pemotong video otomatis (versi uji coba)
 Mengubah satu video panjang menjadi beberapa klip vertikal 1080x1920 bersubtitle.
 
 Pasang dulu : pip install faster-whisper imageio-ffmpeg
-Cara pakai  : python pemotong.py video.mp4
+Cara pakai  : python main.py video.mp4
 Hasil       : folder "hasil_<nama video>"
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -37,18 +40,66 @@ TANDA_PINDAH = (
 
 # Suara menjadi teks
 
+def siapkan_model(model):
+    """Mengembalikan folder model suara. Model diunduh sekali saja, saat pertama dipakai."""
+    # Jalur xet milik Hugging Face bisa macet di 0 byte tanpa pesan kesalahan.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+    from faster_whisper.utils import download_model
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    try:
+        folder = Path(download_model(model, local_files_only=True))
+        # Unduhan yang terputus meninggalkan folder tanpa model.bin.
+        if (folder / "model.bin").exists():
+            return str(folder)
+    except Exception:
+        pass
+
+    print("0/3 Mengunduh model suara, hanya sekali dan butuh internet...")
+    selesai = threading.Event()
+
+    def pantau():
+        while not selesai.wait(1):
+            ukuran = [f.stat().st_size for f in
+                      Path(HF_HUB_CACHE).glob(f"models--*faster-whisper-{model}/blobs/*.incomplete")]
+            print(f"\r    {max(ukuran, default=0) // 1_000_000} MB", end="", flush=True)
+
+    threading.Thread(target=pantau, daemon=True).start()
+    try:
+        for sisa in range(9, -1, -1):
+            try:
+                folder = Path(download_model(model))
+                if (folder / "model.bin").exists():
+                    return str(folder)
+            except ValueError:
+                sys.exit(f"Model {model} tidak dikenal.")
+            except Exception as salah:
+                if not sisa:
+                    sys.exit(f"Model suara gagal diunduh. Periksa internet, lalu coba lagi. ({type(salah).__name__})")
+            time.sleep(3)
+        sys.exit("Model suara gagal diunduh. Periksa internet, lalu coba lagi.")
+    finally:
+        selesai.set()
+        print()
+
+
 def transkrip(video, folder, model, bahasa):
     """Mengembalikan daftar kata beserta waktunya. Hasilnya disimpan supaya
     percobaan berikutnya tidak perlu mengulang dari awal."""
     simpanan = folder / "transkrip.json"
-    if simpanan.exists():
+    penanda = folder / "transkrip_info.json"
+    berkas = video.stat()
+    ciri = {"model": model, "bahasa": bahasa, "ukuran": berkas.st_size, "diubah": berkas.st_mtime_ns}
+    # Transkrip lama hanya dipakai kalau video, model, dan bahasanya sama.
+    if simpanan.exists() and penanda.exists() and json.loads(penanda.read_text(encoding="utf-8")) == ciri:
         print("1/3 Memakai transkrip yang sudah ada")
         return json.loads(simpanan.read_text(encoding="utf-8"))
 
     from faster_whisper import WhisperModel
 
+    berkas_model = siapkan_model(model)
     print(f"1/3 Mengubah suara jadi teks (model {model}), ini bagian paling lama...")
-    whisper = WhisperModel(model, device="cpu", compute_type="int8")
+    whisper = WhisperModel(berkas_model, device="cpu", compute_type="int8")
     bagian, info = whisper.transcribe(
         str(video), language=bahasa, word_timestamps=True, vad_filter=True
     )
@@ -59,7 +110,9 @@ def transkrip(video, folder, model, bahasa):
                 kata.append({"teks": w.word.strip(), "awal": w.start, "akhir": w.end})
         print(f"\r    {min(100, b.end / info.duration * 100):3.0f}%", end="", flush=True)
     print()
+    penanda.unlink(missing_ok=True)
     simpanan.write_text(json.dumps(kata, ensure_ascii=False), encoding="utf-8")
+    penanda.write_text(json.dumps(ciri), encoding="utf-8")
     return kata
 
 

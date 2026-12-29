@@ -68,6 +68,7 @@ function muat() {
 let S = muat();
 let sumberAktif = S.sumber[0]?.id;
 let klipAktif = S.klip.find((k) => k.sumberId === sumberAktif)?.id;
+let pakaiServer = false; // benar bila halaman dibuka lewat server.py
 const berkasVideo = new Map(); // id klip ke alamat video, hanya hidup selama halaman terbuka
 
 function simpan() {
@@ -155,7 +156,7 @@ function pratinjau(k) {
   const kata = k.teks.split(" ").slice(0, 4);
   return `<div class="mx-auto flex aspect-[9/16] w-52 flex-col justify-end rounded-xl bg-on-surface p-4 text-center text-white">
       <p class="mb-14 text-xl leading-tight font-medium">${kata.map((w, i) => i === 1 ? `<span class="text-primary-container">${esc(w)}</span>` : esc(w)).join(" ")}</p>
-      <p class="text-sm">${S.contoh ? "Klip contoh, tanpa video" : "Buka lagi folder hasil untuk memutar video"}</p>
+      <p class="text-sm">${S.contoh ? "Klip contoh, tanpa video" : pakaiServer ? "Video klip ini sudah diganti atau dihapus" : "Buka lagi folder hasil untuk memutar video"}</p>
     </div>`;
 }
 
@@ -193,7 +194,7 @@ function panel(k, daftar) {
 
 function halamanKlip() {
   const sumber = S.sumber.find((s) => s.id === sumberAktif);
-  if (!sumber) return kosong("Belum ada klip", "Jalankan main.py, lalu buka folder hasil yang dibuatnya.");
+  if (!sumber) return kosong("Belum ada klip", pakaiServer ? "Klik Proses video untuk membuat klip pertama." : "Jalankan main.py, lalu buka folder hasil yang dibuatnya.");
   const daftar = S.klip.filter((k) => k.sumberId === sumber.id).sort((a, b) => a.mulai - b.mulai);
   const k = daftar.find((x) => x.id === klipAktif) || daftar[0];
   if (!k) return kosong("Folder ini tidak berisi klip", "Jalankan main.py lagi, lalu buka folder hasilnya.");
@@ -301,7 +302,7 @@ const HALAMAN = { klip: halamanKlip, jadwal: halamanJadwal, hasil: halamanHasil 
 function gambar() {
   const rute = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "klip";
   const fokus = document.activeElement?.id;
-  const tanda = S.contoh ? `<p class="flex items-center gap-3 bg-surface-mid px-4 py-3 text-sm lg:px-10">${ikon("info")}Ini data contoh. Buka folder hasil untuk menggantinya dengan klip Anda.</p>` : "";
+  const tanda = S.contoh ? `<p class="flex items-center gap-3 bg-surface-mid px-4 py-3 text-sm lg:px-10">${ikon("info")}Ini data contoh. ${pakaiServer ? "Klik Proses video" : "Buka folder hasil"} untuk menggantinya dengan klip Anda.</p>` : "";
   const gulir = $("#panel")?.scrollTop;
   $("#isi").innerHTML = tanda + HALAMAN[rute]();
   if (gulir && $("#panel")) $("#panel").scrollTop = gulir;
@@ -336,6 +337,7 @@ const AKSI = {
   },
   saring(d) { saringan = d.nilai; gambar(); },
   "buka-akun"() { $("#dialog-akun").showModal(); },
+  "tutup-proses"() { $("#dialog-proses").close(); },
   "tutup-akun"() { $("#dialog-akun").close(); },
   lihat(d) {
     klipAktif = d.id;
@@ -404,6 +406,7 @@ document.addEventListener("submit", (e) => {
   if (!e.target.dataset.form) return;
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
+  if (e.target.dataset.form === "proses") return mulaiProses(f);
   if (e.target.dataset.form === "akun") {
     if (!f.nama.trim() || !f.niche.trim()) return pesan("Isi nama akun dan topiknya.");
     S.akun.push({ id: idBaru(), nama: f.nama.trim(), platform: f.platform, niche: f.niche.trim() });
@@ -444,9 +447,39 @@ function susunNaskah(kata, daftar) {
   return hasil;
 }
 
-// Membaca folder buatan main.py
+// Memasang keluaran main.py. alamat(d) memberi alamat video sebuah klip, atau null.
+function pasangHasil(nama, daftar, kata, alamat) {
+  if (!Array.isArray(daftar) || !daftar.length) throw new Error("daftar kosong");
+  const durasi = Math.max(1, kata.at(-1)?.akhir || 0, ...daftar.map((d) => d.mulai + d.durasi));
+  const naskah = susunNaskah(kata, daftar);
 
-$("#buka").addEventListener("click", () => $("#folder").click());
+  if (S.contoh) S = { contoh: false, sumber: [], klip: [], akun: [], jadwal: [] };
+  const lama = new Map(S.klip.map((k) => [k.id, k]));
+  // main.py menimpa klip_1.mp4 dan seterusnya, jadi alamat lama tidak lagi cocok.
+  for (const k of S.klip.filter((x) => x.sumberId === nama && berkasVideo.has(x.id))) {
+    URL.revokeObjectURL(berkasVideo.get(k.id));
+    berkasVideo.delete(k.id);
+  }
+  const baru = daftar.map((d) => {
+    const id = `${nama}@${d.mulai}+${d.durasi}`;
+    const ada = lama.get(id);
+    const video = alamat(d);
+    if (video) berkasVideo.set(id, video);
+    return { ...d, id, sumberId: nama, caption: ada?.caption ?? d.judul, status: ada?.status ?? "baru" };
+  });
+  // Klip lama dari video yang sama dipertahankan hanya bila sudah punya jadwal.
+  const idBaruSemua = new Set(baru.map((k) => k.id));
+  S.klip = S.klip.filter((k) => !idBaruSemua.has(k.id)
+    && (k.sumberId !== nama || S.jadwal.some((j) => j.klipId === k.id))).concat(baru);
+  S.sumber = S.sumber.filter((s) => s.id !== nama).concat({ id: nama, nama, durasi, naskah });
+  sumberAktif = nama;
+  klipAktif = baru[0].id;
+  return baru.length;
+}
+
+// Tanpa server: membaca folder buatan main.py
+
+$("#buka").addEventListener("click", () => pakaiServer ? bukaDialogProses() : $("#folder").click());
 $("#folder").addEventListener("change", async (e) => {
   const berkas = [...e.target.files];
   e.target.value = "";
@@ -462,37 +495,147 @@ $("#folder").addEventListener("change", async (e) => {
     const jalur = utama.webkitRelativePath.split("/").slice(0, -1).join("/");
     const ambil = (nama) => berkas.find((b) => b.webkitRelativePath === `${jalur}/${nama}`);
     const daftar = JSON.parse(await utama.text());
-    if (!Array.isArray(daftar) || !daftar.length) throw new Error("daftar kosong");
     const kata = ambil("transkrip.json") ? JSON.parse(await ambil("transkrip.json").text()) : [];
-
-    const nama = jalur.split("/").pop().replace(/^hasil_/, "");
-    const durasi = Math.max(1, kata.at(-1)?.akhir || 0, ...daftar.map((d) => d.mulai + d.durasi));
-    const naskah = susunNaskah(kata, daftar);
-
-    if (S.contoh) S = { contoh: false, sumber: [], klip: [], akun: [], jadwal: [] };
-    const lama = new Map(S.klip.map((k) => [k.id, k]));
-    const baru = daftar.map((d) => {
-      const id = `${nama}@${d.mulai}+${d.durasi}`;
-      const ada = lama.get(id);
-      if (berkasVideo.has(id)) URL.revokeObjectURL(berkasVideo.get(id));
-      berkasVideo.delete(id);
+    const n = pasangHasil(jalur.split("/").pop().replace(/^hasil_/, ""), daftar, kata, (d) => {
       const video = ambil(d.file);
-      if (video) berkasVideo.set(id, URL.createObjectURL(video));
-      return { ...d, id, sumberId: nama, caption: ada?.caption ?? d.judul, status: ada?.status ?? "baru" };
+      return video ? URL.createObjectURL(video) : null;
     });
-    // Klip lama dari video yang sama dipertahankan hanya bila sudah punya jadwal.
-    const idBaruSemua = new Set(baru.map((k) => k.id));
-    S.klip = S.klip.filter((k) => !idBaruSemua.has(k.id)
-      && (k.sumberId !== nama || S.jadwal.some((j) => j.klipId === k.id))).concat(baru);
-    S.sumber = S.sumber.filter((s) => s.id !== nama).concat({ id: nama, nama, durasi, naskah });
-    sumberAktif = nama;
-    klipAktif = baru[0].id;
     location.hash = "klip";
-    ubah(`${baru.length} klip dibuka`);
+    ubah(`${n} klip dibuka`);
   } catch {
     pesan("Isi folder tidak bisa dibaca. Jalankan main.py lagi, lalu buka folder hasilnya.");
   }
 });
 
+// Dengan server: memproses video langsung dari halaman
+
+async function api(alamat, isi) {
+  let r;
+  try {
+    r = await fetch(alamat, isi && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isi) });
+  } catch {
+    throw new Error("Server tidak menjawab. Jalankan lagi jalankan.bat.");
+  }
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(typeof d?.detail === "string" ? d.detail : "Permintaan ditolak server.");
+  return d;
+}
+
+async function muatHasil(nama) {
+  const h = await api(`/api/hasil/${encodeURIComponent(nama)}`);
+  return pasangHasil(nama, h.daftar, h.kata, (d) => `/hasil/${encodeURIComponent(nama)}/${encodeURIComponent(d.file)}?v=${h.versi}`);
+}
+
+async function isiPilihanVideo(terpilih) {
+  const daftar = await api("/api/video");
+  $("#pilih-video").innerHTML = daftar.length
+    ? daftar.map((v) => `<option value="${esc(v.nama)}" ${v.nama === terpilih ? "selected" : ""}>${esc(v.nama)} (${angka(Math.max(1, Math.round(v.ukuran / 1e6)))} MB)</option>`).join("")
+    : `<option value="">Belum ada video</option>`;
+}
+
+async function bukaDialogProses() {
+  try {
+    await isiPilihanVideo($("#pilih-video").value);
+    $("#dialog-proses").showModal();
+  } catch (e) { pesan(e.message); }
+}
+
+$("#unggah").addEventListener("click", () => $("#berkas-video").click());
+$("#berkas-video").addEventListener("change", (e) => {
+  const berkas = e.target.files[0];
+  e.target.value = "";
+  if (!berkas) return;
+  const tombol = $("#unggah");
+  const selesai = (teks) => {
+    tombol.disabled = $("#mulai-proses").disabled = false;
+    tombol.textContent = "Unggah video lain";
+    pesan(teks);
+  };
+  tombol.disabled = $("#mulai-proses").disabled = true;
+  tombol.textContent = "Mengunggah...";
+  // fetch belum bisa melaporkan kemajuan unggahan.
+  const x = new XMLHttpRequest();
+  x.open("PUT", `/api/video/${encodeURIComponent(berkas.name)}`);
+  x.upload.onprogress = (p) => { if (p.lengthComputable) tombol.textContent = `Mengunggah ${Math.round(p.loaded / p.total * 100)}%`; };
+  x.onerror = () => selesai("Unggahan terputus. Pastikan server masih berjalan.");
+  x.onload = async () => {
+    let d = null;
+    try { d = JSON.parse(x.responseText); } catch { /* jawaban bukan JSON */ }
+    if (x.status !== 200) return selesai(d?.detail || "Video tidak bisa diunggah.");
+    try { await isiPilihanVideo(d.nama); selesai("Video diunggah"); } catch (salah) { selesai(salah.message); }
+  };
+  x.send(berkas);
+});
+
+async function mulaiProses(f) {
+  try {
+    const status = await api("/api/proses", { ...f, jumlah: Number(f.jumlah) });
+    $("#dialog-proses").close();
+    tampilProses(status);
+    pantauProses();
+  } catch (e) { pesan(e.message); }
+}
+
+function tampilProses(p) {
+  $("#proses").hidden = false;
+  $("#buka").disabled = p.jalan;
+  const batang = $("#proses-batang");
+  batang.hidden = !p.jalan;
+  const tombol = $("#proses-tombol");
+  tombol.textContent = p.jalan ? "Batalkan" : "Tutup";
+  tombol.onclick = p.jalan
+    ? async () => { try { await api("/api/proses/batal", {}); } catch (e) { pesan(e.message); } }
+    : () => { $("#proses").hidden = true; };
+  if (!p.jalan) {
+    $("#proses-teks").textContent = p.pesan;
+    return;
+  }
+  const tahap = p.tahap === 0 ? `mengunduh model suara, ${p.unduh} MB dari sekitar 480 MB. Hanya sekali.`
+    : p.tahap === 1 ? `mengubah suara jadi teks, ${p.persen}%`
+    : p.tahap === 2 ? "memilih momen"
+    : `memotong klip ${Math.min(p.selesai + 1, p.jumlah)} dari ${p.jumlah}`;
+  $("#proses-teks").textContent = `${p.video}: ${tahap}`;
+  if (p.tahap === 2) batang.removeAttribute("value");
+  else if (p.tahap === 0) batang.value = Math.min(99, p.unduh / 4.84);
+  else batang.value = p.tahap === 1 ? p.persen : p.selesai / p.jumlah * 100;
+}
+
+async function pantauProses() {
+  try {
+    const p = await api("/api/proses");
+    if (p.jalan) {
+      tampilProses(p);
+      setTimeout(pantauProses, 1000);
+      return;
+    }
+    $("#buka").disabled = false;
+    $("#proses").hidden = true;
+    if (p.akhir === "batal") return pesan("Proses dibatalkan");
+    if (p.akhir === "gagal") return tampilProses({ jalan: false, pesan: `${p.video} gagal diproses. ${p.pesan}` });
+    const n = await muatHasil(p.video);
+    location.hash = "klip";
+    ubah(`${n} klip selesai dibuat`);
+  } catch (e) {
+    tampilProses({ jalan: false, pesan: e.message });
+  }
+}
+
+async function sambungServer() {
+  if (!location.protocol.startsWith("http")) return;
+  try {
+    await api("/api/video");
+  } catch { return; }
+  pakaiServer = true;
+  $("#buka .ikon").textContent = "movie";
+  $("#buka span:last-child").textContent = "Proses video";
+  try {
+    for (const nama of await api("/api/hasil")) await muatHasil(nama);
+    if (!S.contoh) simpan();
+    if ((await api("/api/proses")).jalan) pantauProses();
+  } catch (e) { pesan(e.message); }
+  gambar();
+}
+
 window.addEventListener("hashchange", () => { gambar(); window.scrollTo(0, 0); });
 gambar();
+sambungServer();
