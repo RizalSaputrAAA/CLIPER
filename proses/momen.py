@@ -5,6 +5,7 @@ import time
 
 import requests
 
+from . import pemakaian
 from .transkrip import bersih
 
 ALAMAT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -121,6 +122,7 @@ def kirim(model, isi, kunci):
     except requests.RequestException:
         raise GeminiSibuk("Gemini tidak bisa dihubungi.")
     if r.status_code == 200:
+        pemakaian.catat(model)
         try:
             bagian = r.json()["candidates"][0]["content"]["parts"]
             return json.loads("".join(b.get("text", "") for b in bagian if not b.get("thought")))["klip"]
@@ -129,7 +131,10 @@ def kirim(model, isi, kunci):
     print(f"Gemini {model}: {r.status_code}", flush=True)
     if r.status_code == 429:
         # Kuota per menit pulih sendiri, kuota harian tidak ada gunanya ditunggu.
-        raise (ModelTidakBisa if "PerDay" in r.text else GeminiSibuk)("Kuota Gemini habis.")
+        if "PerDay" in r.text:
+            pemakaian.catat_habis(model, pemakaian.tengah_malam(geser=1), pemakaian.batas_dari_galat(r.text))
+            raise ModelTidakBisa("Kuota Gemini habis.")
+        raise GeminiSibuk("Kuota Gemini habis.")
     if r.status_code == 404:
         raise ModelTidakBisa(f"Model {model} tidak tersedia di Gemini.")
     if r.status_code in (400, 401, 403):

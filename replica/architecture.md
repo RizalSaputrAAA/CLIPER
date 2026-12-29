@@ -100,9 +100,8 @@ Server hanya bisa dibuka dari laptop ini, jadi belum memakai kode rahasia. Pemer
 | --- | --- | --- | --- |
 | GET /api/video | daftar video | ada | F01 |
 | PUT /api/video/{nama} | unggah video | ada | F01 |
-| POST /api/video/tautan | ambil video dari tautan YouTube | baru | F01 |
 | GET /api/proses | kemajuan | diubah: membaca `kemajuan.json` | F01 |
-| POST /api/proses | mulai proses | diubah: tambah mode wajah | F01 |
+| POST /api/proses | mulai proses dari `video` atau `tautan`, salah satu | diubah: tautan diunduh lalu langsung diproses | F01 |
 | POST /api/proses/batal | batalkan | ada | F01 |
 | GET /api/hasil, /api/hasil/{nama} | klip dan naskah | diubah: tambah hook | F01, F04 |
 | GET /hasil/{nama}/{berkas} | putar atau unduh klip | diubah: tambah unduh | F04 |
@@ -128,6 +127,10 @@ Keputusan pengguna: klip ditinjau dan disetujui dulu, baru dikirim. Dimulai dari
 | POST /api/posting | mengirim klip yang disetujui |
 | POST /api/posting/{id}/ulang, DELETE /api/posting/{id} | mengulang, menghapus dari daftar |
 
+## Kuota
+
+Halaman Kuota menampilkan bar pemakaian Groq dan Gemini. Groq tidak mengirim sisa menit audio dan Gemini tidak mengirim batas maupun sisa, jadi `proses/pemakaian.py` menghitung sendiri dan menyimpannya di `.pakai/`. Batas Groq diambil dari dokumentasinya. Batas Gemini diisi pengguna dari AI Studio, atau terisi sendiri bila Google menyebutnya saat menolak. Perhitungan Groq memakai jendela bergulir, dan ini perkiraan karena cara pemulihannya tidak dijelaskan.
+
 ## Skema
 
 `schema.sql` berisi 5 tabel dan belum dijalankan di mana pun. Fitur 1 tidak memakai database. Perlu tidaknya Supabase diputuskan di fitur 2.
@@ -141,7 +144,7 @@ Keputusan pengguna: klip ditinjau dan disetujui dulu, baru dikirim. Dimulai dari
 - **Pekerjaan kedua.** Ditolak dengan pesan bahwa masih ada video yang diproses, seperti sekarang.
 - **Internet putus.** Diulang beberapa kali, lalu berhenti dengan pesan jelas. Bagian yang selesai tidak hilang.
 - **Tautan YouTube.** Dicoba sekali secara biasa. Bila ditolak, pengguna diminta mengunggah file. Tidak memakai proxy atau cookie akun.
-- **Render ulang.** Tulis file baru dulu, baru ganti yang lama, supaya kegagalan tidak menghapus klip.
+- **Memproses ulang video yang sama.** Hasilnya masuk ke folder baru, misalnya `hasil_video (2)`. Klip lama tidak ditimpa dan transkripnya dipakai lagi.
 - **Hak cipta.** Klip bisa berisi video orang lain.
 
 ## Kode yang dipakai dari OpenShorts

@@ -39,7 +39,7 @@ class Kemajuan:
     def __init__(self, berkas=None):
         self.berkas = berkas
         self.isi = {"tahap": "mulai", "persen": 0, "selesai": 0, "jumlah": 0,
-                    "pesan": "", "catatan": [], "galat": "", "hasil": ""}
+                    "nama": "", "pesan": "", "catatan": [], "galat": "", "hasil": ""}
 
     def lapor(self, **ubah):
         baru = {**self.isi, **ubah}

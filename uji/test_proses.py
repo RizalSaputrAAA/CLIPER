@@ -11,7 +11,16 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from proses import Gagal, Kemajuan, audio, ffmpeg, momen, render, tautan, transkrip, wajah
+from proses import Gagal, Kemajuan, audio, ffmpeg, momen, pemakaian, render, tautan, transkrip, wajah
+
+
+def setUpModule():
+    # Uji tidak boleh mengotori catatan pemakaian yang asli.
+    d = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(d.cleanup)
+    p = mock.patch.object(pemakaian, "FOLDER", Path(d.name))
+    p.start()
+    unittest.addModuleCleanup(p.stop)
 
 
 class Tiruan:
@@ -210,6 +219,7 @@ class UjiMomen(unittest.TestCase):
         hasil, t, _ = self.tanya((429, {"error": {"quotaId": "RequestsPerDayPerProject"}}, {}))
         self.assertIn("Kuota", str(hasil))
         self.assertEqual(len(t.masuk), 2)
+        self.assertTrue(all(q["habis"] for q in pemakaian.ringkas(momen.MODEL) if q["layanan"] == "Gemini"))
 
     def test_kunci_salah_langsung_berhenti(self):
         hasil, t, _ = self.tanya((403, {}, {}))
@@ -275,13 +285,97 @@ class UjiRender(unittest.TestCase):
                 self.assertAlmostEqual(sum(putih) / len(putih), 13, delta=1.5)
 
 
+class UjiPemakaian(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        p = mock.patch.object(pemakaian, "FOLDER", Path(d.name) / "pakai")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def lihat(self, kini):
+        with mock.patch.object(pemakaian.time, "time", return_value=kini):
+            return {q["nama"]: q for q in pemakaian.ringkas(["model-a"])}
+
+    def catat(self, kini, *isi):
+        with mock.patch.object(pemakaian.time, "time", return_value=kini):
+            pemakaian.catat(*isi)
+
+    def test_jendela_groq(self):
+        t = 1_798_500_000
+        self.catat(t, "groq", 600)
+        self.catat(t + 1800, "groq", 300)
+        q = self.lihat(t + 3700)
+        self.assertEqual((q["Audio per jam"]["terpakai"], q["Audio per hari"]["terpakai"]), (300, 900))
+        self.assertEqual(q["Audio per jam"]["pulih"], t + 5400)
+        self.assertEqual(self.lihat(t + 90000)["Audio per hari"]["terpakai"], 0)
+
+    def test_gemini_pulih_tengah_malam_pasifik(self):
+        malam = pemakaian.tengah_malam(1_798_500_000, 1)
+        self.catat(malam - 60, "model-a")
+        self.assertEqual(self.lihat(malam - 30)["model-a"]["terpakai"], 1)
+        self.assertEqual(self.lihat(malam - 30)["model-a"]["pulih"], malam)
+        self.assertEqual(self.lihat(malam + 1)["model-a"]["terpakai"], 0)
+
+    def test_habis_dan_batas(self):
+        t = 1_798_500_000
+        self.assertEqual(pemakaian.batas_dari_galat('{"quotaValue": "20"}'), 20)
+        with mock.patch.object(pemakaian.time, "time", return_value=t):
+            pemakaian.catat_habis("model-a", t + 100, 20)
+        self.assertEqual((self.lihat(t)["model-a"]["habis"], self.lihat(t)["model-a"]["batas"]), (t + 100, 20))
+        self.assertIsNone(self.lihat(t + 101)["model-a"]["habis"])
+        pemakaian.atur_batas("model-a", 500)
+        self.assertEqual(self.lihat(t)["model-a"]["batas"], 500)
+
+
 class UjiTautan(unittest.TestCase):
-    def test_hanya_youtube(self):
-        for a in ("https://www.youtube.com/watch?v=x", "https://youtu.be/x"):
-            self.assertTrue(tautan.sah(a), a)
-        for a in ("http://youtube.com/x", "https://youtube.com.jahat.id/x", "https://a@youtube.com/x",
-                  "file:///c:/x", "https://127.0.0.1/", "https://youtube.com:99999/", "", "--exec"):
-            self.assertFalse(tautan.sah(a), a)
+    N = "dQw4w9WgX-_"
+
+    def test_bentuk_yang_diterima(self):
+        for a in ("https://youtu.be/{}", "https://youtu.be/{}?si=AbC123", "https://www.youtube.com/watch?v={}",
+                  "https://youtube.com/watch?si=x&v={}&list=PL1&t=30s", "https://m.youtube.com/watch?v={}",
+                  "https://www.youtube.com/shorts/{}?si=x", "https://youtube.com/shorts/{}/", "youtu.be/{}",
+                  "http://youtu.be/{}", "  https://youtu.be/{}\n"):
+            self.assertEqual(tautan.nomor(a.format(self.N)), self.N, a)
+
+    def test_tautan_salah(self):
+        for a in ("", "halo", "--exec", "file:///c:/x", "https://127.0.0.1/watch?v={}", "https://youtube.com.jahat.id/watch?v={}",
+                  "https://a@youtube.com/watch?v={}", "https://youtube.com:99999/watch?v={}", "https://youtu.be/pendek",
+                  "https://www.youtube.com/@kanal", "https://www.youtube.com/playlist?list=PL1",
+                  "https://www.youtube.com/watch", "https://youtu.be/{}x", "https://vimeo.com/{}"):
+            self.assertIsNone(tautan.nomor(a.format(self.N)), a)
+
+    def test_unduhan_lama_dipakai(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / f"Judul [{self.N}].mp4").write_bytes(b"x")
+            with mock.patch("yt_dlp.YoutubeDL", side_effect=AssertionError("tidak boleh mengunduh")):
+                self.assertEqual(tautan.unduh(f"https://youtu.be/{self.N}?si=x", Path(d), Path(d), Kemajuan()),
+                                 f"Judul [{self.N}].mp4")
+
+    def test_pesan_kegagalan(self):
+        for teks, isi in (("ERROR: [youtube] x: Private video. Sign in if you've been granted access", "privat"),
+                          ("ERROR: Unable to download API page: <urlopen error [Errno 11001] getaddrinfo failed>", "Internet"),
+                          ("ERROR: [youtube] x: Video unavailable", "tidak ditemukan"),
+                          ("ERROR: Sign in to confirm you're not a bot", "menolak"),
+                          ("ERROR: Sign in to confirm your age", "umur"), ("ERROR: aneh", "tidak bisa diambil")):
+            self.assertIn(isi, tautan.jelaskan(teks))
+
+
+class UjiFolderHasil(unittest.TestCase):
+    def test_klip_lama_tidak_ditimpa(self):
+        import main
+        with tempfile.TemporaryDirectory() as d:
+            video = Path(d) / "a.mp4"
+            satu = main.siapkan_folder(video, "id")
+            self.assertEqual(satu.name, "hasil_a")
+            self.assertEqual(main.siapkan_folder(video, "id"), satu)  # percobaan yang gagal dilanjutkan
+            (satu / "transkrip.json").write_text("[1]")
+            (satu / "transkrip_info.json").write_text('{"bahasa": "id"}')
+            (satu / "daftar_klip.json").write_text("[]")
+            dua = main.siapkan_folder(video, "id")
+            self.assertEqual((dua.name, (dua / "transkrip.json").read_text()), ("hasil_a (2)", "[1]"))
+            (dua / "daftar_klip.json").write_text("[]")
+            self.assertEqual([f.name for f in main.siapkan_folder(video, "en").iterdir()], [])
 
 
 if __name__ == "__main__":

@@ -295,7 +295,57 @@ function halamanHasil() {
 
 const kosong = (judul, arahan) => `<div class="px-4 py-6 lg:px-10"><h1 class="text-[28px] leading-9">${judul}</h1><p class="mt-2 max-w-prose">${arahan}</p></div>`;
 
-const HALAMAN = { klip: halamanKlip, jadwal: halamanJadwal, hasil: halamanHasil };
+let kuota = null; // null selama belum dimuat
+
+const pukul = (detik) => new Date(detik * 1000).toLocaleString("id-ID", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+const jumlahKuota = (q, n) => q.satuan === "detik" ? `${angka(Math.round(n / 60))} menit` : `${angka(n)} permintaan`;
+
+function barisKuota(q) {
+  const persen = q.habis ? 100 : q.batas ? Math.min(100, q.terpakai / q.batas * 100) : 0;
+  const gawat = q.habis || persen >= 80;
+  const ringkasan = q.habis ? "Habis" : q.batas ? `Sisa ${jumlahKuota(q, Math.max(0, q.batas - q.terpakai))}` : "Batas belum diisi";
+  const rincian = [
+    q.batas ? `Terpakai ${jumlahKuota(q, q.terpakai)} dari ${jumlahKuota(q, q.batas)}` : `Terpakai ${jumlahKuota(q, q.terpakai)} hari ini`,
+    q.habis ? `bisa dipakai lagi ${pukul(q.habis)}`
+      : q.pulih ? `${q.layanan === "Groq" ? "mulai pulih" : "kembali penuh"} ${pukul(q.pulih)}` : "",
+  ].filter(Boolean).join(", ");
+  return `<li class="py-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-4"><span class="font-medium">${esc(q.nama)}</span><span class="${gawat ? "font-medium text-error" : ""}">${ringkasan}</span></div>
+      <div class="mt-3 h-3 overflow-hidden rounded-full bg-surface-high" role="meter" aria-label="${esc(`${q.layanan} ${q.nama}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(persen)}" aria-valuetext="${esc(ringkasan)}"><div class="h-full rounded-full ${gawat ? "bg-error" : "bg-primary"}" style="width:${persen}%"></div></div>
+      <p class="mt-2 text-sm text-on-surface-variant">${rincian}</p>
+      ${q.layanan === "Gemini" ? `<form data-form="batas" class="mt-4 flex flex-wrap items-center gap-2"><input type="hidden" name="model" value="${esc(q.kunci)}">
+        <label class="kolom w-56"><span class="nama">Batas per hari (RPD)</span><input name="batas" id="batas-${esc(q.kunci)}" type="number" min="1" max="1000000" step="1" required value="${q.batas ?? ""}" class="isian tabular-nums"></label>
+        <button class="tombol teks">Simpan</button></form>` : ""}
+    </li>`;
+}
+
+function halamanKuota() {
+  if (!pakaiServer) return kosong("Kuota tidak tersedia", "Buka Cliper lewat jalankan.bat di laptop untuk melihat kuota.");
+  if (!kuota) return kosong("Kuota", "Memuat...");
+  const bagian = (nama, keterangan) => `<h2 class="mt-8 text-[22px]">${nama}</h2>
+    <p class="mt-1 text-sm text-on-surface-variant">${keterangan}</p>
+    <ul class="mt-4 divide-y divide-outline-variant rounded-2xl bg-surface-low px-4" style="--latar: var(--color-surface-low)">${kuota.filter((q) => q.layanan === nama).map(barisKuota).join("")}</ul>`;
+  const tautan = (alamat, teks) => `<a class="font-medium text-primary underline" target="_blank" rel="noopener" href="${alamat}">${teks}</a>`;
+  return `<div class="px-4 py-6 lg:px-10"><div class="max-w-3xl">
+    <h1 class="text-[28px] leading-9">Kuota</h1>
+    <p class="mt-1 text-sm text-on-surface-variant">Perkiraan, dihitung dari permintaan yang dikirim Cliper. Pemakaian kunci yang sama di tempat lain tidak ikut terhitung.</p>
+    ${bagian("Groq", `Mengubah suara jadi teks. Angka resminya ada di ${tautan("https://console.groq.com/settings/limits", "akun Groq")}.`)}
+    ${bagian("Gemini", `Memilih momen dan menulis hook. Google tidak memberi tahu batasnya ke Cliper. Lihat angka RPD setiap model di ${tautan("https://aistudio.google.com/rate-limit", "AI Studio")}, lalu isi di sini.`)}
+  </div></div>`;
+}
+
+async function muatKuota() {
+  if (!pakaiServer) return;
+  try { kuota = await api("/api/kuota"); } catch (e) { return pesan(e.message); }
+  // Jangan menghapus angka yang sedang diketik.
+  if (location.hash === "#kuota" && !document.activeElement?.closest("[data-form=batas]")) gambar();
+  const groq = kuota.filter((q) => q.layanan === "Groq");
+  const sisa = Math.max(0, Math.min(...groq.map((q) => q.habis ? 0 : q.batas - q.terpakai)));
+  $("#sisa-kuota").hidden = false;
+  $("#sisa-kuota").textContent = `Sisa kuota Groq sekitar ${Math.round(sisa / 60)} menit video. Video yang teksnya sudah tersimpan tidak memakai kuota lagi.`;
+}
+
+const HALAMAN = { klip: halamanKlip, jadwal: halamanJadwal, hasil: halamanHasil, kuota: halamanKuota };
 
 function gambar() {
   const rute = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "klip";
@@ -412,6 +462,11 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
   if (e.target.dataset.form === "proses") return mulaiProses(f);
+  if (e.target.dataset.form === "batas") {
+    api("/api/kuota/batas", { model: f.model, batas: Number(f.batas) })
+      .then((d) => { kuota = d; gambar(); pesan("Batas disimpan"); }, (salah) => pesan(salah.message));
+    return;
+  }
   if (e.target.dataset.form === "akun") {
     if (!f.nama.trim() || !f.niche.trim()) return pesan("Isi nama akun dan topiknya.");
     S.akun.push({ id: idBaru(), nama: f.nama.trim(), platform: f.platform, niche: f.niche.trim() });
@@ -545,10 +600,47 @@ async function isiPilihanVideo(terpilih) {
     : `<option value="">Belum ada video</option>`;
 }
 
-async function bukaDialogProses() {
+const formProses = $("[data-form=proses]");
+const ISIAN = "cliper-isian"; // isian terakhir, supaya tidak hilang saat proses gagal atau halaman dimuat ulang
+
+function galatProses(teks) {
+  $("#galat-proses").textContent = teks;
+  $("#galat-proses").hidden = !teks;
+  if (teks) $("#galat-proses").scrollIntoView({ block: "nearest" });
+}
+
+// Kolom sumber yang tidak dipilih dimatikan, jadi tidak ikut diwajibkan atau dikirim.
+function pilihSumber() {
+  for (const nama of ["file", "tautan"]) {
+    const kolom = $(`#sumber-${nama}`);
+    kolom.hidden = kolom.disabled = formProses.elements.sumber.value !== nama;
+  }
+}
+
+function simpanIsian() {
+  const f = formProses.elements;
+  try {
+    localStorage.setItem(ISIAN, JSON.stringify({ sumber: f.sumber.value, tautan: f.tautan.value, jumlah: f.jumlah.value, bahasa: f.bahasa.value, mode: f.mode.value }));
+  } catch { /* hanya pelengkap */ }
+}
+
+formProses.addEventListener("input", (e) => {
+  if (e.target.name === "sumber") pilihSumber();
+  galatProses("");
+  simpanIsian();
+});
+try {
+  const isian = JSON.parse(localStorage.getItem(ISIAN)) || {};
+  for (const nama of ["sumber", "tautan", "jumlah", "bahasa", "mode"]) if (isian[nama]) formProses.elements[nama].value = isian[nama];
+} catch { /* isian rusak: pakai bawaan */ }
+pilihSumber();
+
+async function bukaDialogProses(galat = "") {
   try {
     await isiPilihanVideo($("#pilih-video").value);
-    $("#dialog-proses").showModal();
+    if (!$("#dialog-proses").open) $("#dialog-proses").showModal();
+    galatProses(galat);
+    muatKuota();
   } catch (e) { pesan(e.message); }
 }
 
@@ -558,11 +650,13 @@ $("#berkas-video").addEventListener("change", (e) => {
   e.target.value = "";
   if (!berkas) return;
   const tombol = $("#unggah");
-  const selesai = (teks) => {
+  const selesai = (galat) => {
     tombol.disabled = $("#mulai-proses").disabled = false;
-    tombol.textContent = "Unggah video lain";
-    pesan(teks);
+    tombol.textContent = "Unggah video baru";
+    galatProses(galat);
+    if (!galat) pesan("Video diunggah dan sudah terpilih");
   };
+  galatProses("");
   tombol.disabled = $("#mulai-proses").disabled = true;
   tombol.textContent = "Mengunggah...";
   // fetch belum bisa melaporkan kemajuan unggahan.
@@ -574,34 +668,21 @@ $("#berkas-video").addEventListener("change", (e) => {
     let d = null;
     try { d = JSON.parse(x.responseText); } catch { /* jawaban bukan JSON */ }
     if (x.status !== 200) return selesai(d?.detail || "Video tidak bisa diunggah.");
-    try { await isiPilihanVideo(d.nama); selesai("Video diunggah"); } catch (salah) { selesai(salah.message); }
+    try { await isiPilihanVideo(d.nama); selesai(""); } catch (salah) { selesai(salah.message); }
   };
   x.send(berkas);
 });
 
-$("#ambil-tautan").addEventListener("click", async () => {
-  const kolom = $("#tautan");
-  if (!kolom.value.trim()) { pesan("Tempel tautan YouTube dulu."); return kolom.focus(); }
-  try {
-    const status = await api("/api/video/tautan", { tautan: kolom.value });
-    kolom.value = "";
-    $("#dialog-proses").close();
-    tampilProses(status);
-    pantauProses();
-  } catch (e) { pesan(e.message); }
-});
-$("#tautan").addEventListener("keydown", (e) => {
-  // Enter di kolom ini berarti ambil video, bukan mulai memproses video yang terpilih.
-  if (e.key === "Enter") { e.preventDefault(); $("#ambil-tautan").click(); }
-});
-
 async function mulaiProses(f) {
   try {
-    const status = await api("/api/proses", { ...f, jumlah: Number(f.jumlah) });
+    const status = await api("/api/proses", {
+      video: f.video || "", tautan: f.tautan || "", jumlah: Number(f.jumlah), bahasa: f.bahasa, mode: f.mode,
+    });
+    simpanIsian();
     $("#dialog-proses").close();
     tampilProses(status);
     pantauProses();
-  } catch (e) { pesan(e.message); }
+  } catch (e) { galatProses(e.message); }
 }
 
 function tampilProses(p) {
@@ -610,27 +691,27 @@ function tampilProses(p) {
   const batang = $("#proses-batang");
   batang.hidden = !p.jalan;
   const tombol = $("#proses-tombol");
-  tombol.textContent = p.jalan ? "Batalkan" : "Tutup";
+  tombol.textContent = p.jalan ? "Batalkan" : p.gagal ? "Perbaiki dan coba lagi" : "Tutup";
   tombol.onclick = p.jalan
     ? async () => { try { await api("/api/proses/batal", {}); } catch (e) { pesan(e.message); } }
-    : () => { $("#proses").hidden = true; };
+    : () => { $("#proses").hidden = true; if (p.gagal) bukaDialogProses(p.pesan); };
   if (!p.jalan) {
     $("#proses-teks").textContent = p.pesan;
     return;
   }
-  const klip = `klip ${Math.min(p.selesai + 1, p.jumlah)} dari ${p.jumlah}`;
+  const klip = `Membuat klip ${Math.min(p.selesai + 1, p.jumlah)} dari ${p.jumlah}`;
   const tahap = {
-    mulai: "bersiap",
-    unduh: `mengambil video dari YouTube, ${p.persen}%`,
-    model: "mengunduh model suara, sekitar 480 MB. Hanya sekali",
-    audio: "mengambil suara dari video",
-    teks: `mengubah suara jadi teks, ${p.persen}%`,
-    momen: "memilih momen",
-    wajah: `mencari wajah di ${klip}`,
-    potong: `memotong ${klip}`,
-    selesai: "menyimpan hasil",
-  }[p.tahap] || "memproses";
-  $("#proses-teks").textContent = `${p.video ? `${p.video}: ` : ""}${tahap}${p.pesan ? `. ${p.pesan}` : ""}`;
+    mulai: "Bersiap",
+    unduh: `Mengunduh video, ${p.persen}%`,
+    model: "Mengunduh model suara, sekitar 480 MB. Hanya sekali",
+    audio: "Membuat transkrip, mengambil suara",
+    teks: `Membuat transkrip, ${p.persen}%`,
+    momen: "Memilih momen",
+    wajah: `${klip}, mencari wajah`,
+    potong: klip,
+    selesai: "Menyimpan hasil",
+  }[p.tahap] || "Memproses";
+  $("#proses-teks").textContent = `${tahap}${p.pesan ? `. ${p.pesan}` : ""}${p.nama ? ` (${p.nama})` : ""}`;
   if (["unduh", "teks"].includes(p.tahap)) batang.value = p.persen;
   else if (["wajah", "potong"].includes(p.tahap)) batang.value = p.selesai / p.jumlah * 100;
   else batang.removeAttribute("value");
@@ -647,14 +728,8 @@ async function pantauProses() {
     $("#buka").disabled = false;
     $("#proses").hidden = true;
     if (p.akhir === "batal") return pesan("Proses dibatalkan");
-    if (p.akhir === "gagal") return tampilProses({ jalan: false, pesan: `${p.video ? `${p.video} gagal diproses. ` : ""}${p.galat}` });
-    if (p.jenis === "unduh") {
-      await isiPilihanVideo(p.hasil);
-      pesan("Video sudah diambil. Atur pilihannya, lalu mulai proses.");
-      if (!$("#dialog-proses").open) $("#dialog-proses").showModal();
-      return;
-    }
-    const n = await muatHasil(p.video);
+    if (p.akhir === "gagal") return tampilProses({ jalan: false, gagal: true, pesan: p.galat });
+    const n = await muatHasil(p.hasil);
     location.hash = "klip";
     ubah(`${n} klip selesai dibuat`);
     if (p.catatan.length) tampilProses({ jalan: false, pesan: p.catatan.join(" ") });
@@ -732,6 +807,7 @@ async function sambungServer() {
     if ((await api("/api/proses")).jalan) pantauProses();
   } catch (e) { pesan(e.message); }
   gambar();
+  if (location.hash === "#kuota") muatKuota();
 }
 
 const kabar = new URLSearchParams(location.search).get("kabar");
@@ -739,6 +815,7 @@ if (kabar) {
   pesan(kabar);
   history.replaceState(null, "", location.pathname + location.hash);
 }
-window.addEventListener("hashchange", () => { gambar(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { gambar(); window.scrollTo(0, 0); if (location.hash === "#kuota") muatKuota(); });
+setInterval(() => { if (location.hash === "#kuota" && !document.hidden) muatKuota(); }, 15000);
 gambar();
 sambungServer();

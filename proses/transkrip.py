@@ -11,7 +11,7 @@ from pathlib import Path
 
 import requests
 
-from . import Gagal, audio, tulis_json
+from . import Gagal, audio, pemakaian, tulis_json
 
 ALAMAT = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = "whisper-large-v3-turbo"
@@ -71,6 +71,7 @@ def lewat_groq(video, folder, bahasa, kunci, ciri, kemajuan):
                 kecil = Path(sementara) / "audio.ogg"
                 audio.kompres(utuh, kirim_awal, kirim_akhir, kecil)
                 jadi[nomor] = rapikan(kirim(kecil, bahasa, kunci, kemajuan))
+                pemakaian.catat("groq", max(10, round(kirim_akhir - kirim_awal)))  # Groq menghitung minimal 10 detik
                 tulis_json(catatan, {"ciri": ciri, "bagian": jadi})
             gabung(kata, jadi[nomor], kirim_awal, awal, akhir if n + 1 < len(bagian) else float("inf"))
     kemajuan.lapor(tahap="teks", persen=100, pesan="")
@@ -124,6 +125,7 @@ def kirim(berkas, bahasa, kunci, kemajuan):
                 r = None
         if r is not None and r.status_code == 429:
             jeda = lama_tunggu(r)
+            pemakaian.catat_habis("groq", time.time() + jeda)
             if tertunda + jeda > TUNGGU_MAKS:
                 raise Gagal(f"Kuota Groq habis. Coba lagi sekitar {menit(jeda)} lagi. "
                             "Bagian yang sudah selesai tersimpan.")

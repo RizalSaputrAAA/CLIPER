@@ -13,3 +13,6 @@ __pycache__/
 
 # Izin akun media sosial
 .akun/
+
+# Catatan pemakaian kuota
+.pakai/

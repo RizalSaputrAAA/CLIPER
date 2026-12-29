@@ -28,7 +28,7 @@ class UjiServer(unittest.TestCase):
             "p=Path(sys.argv[2]); d=json.loads(p.read_text(encoding='utf-8'))\n"
             "k=p.with_name('kemajuan.json')\n"
             "if d.get('jumlah')==20: sys.exit(3)\n"
-            "k.write_text(json.dumps({'tahap':'potong','persen':7,'hasil':d.get('video') or d['tautan']}))\n"
+            "k.write_text(json.dumps({'tahap':'potong','persen':7,'nama':'dari unduhan','hasil':d['video'] or d['tautan']}))\n"
             "time.sleep(30 if d.get('jumlah')==9 else 0)\n", encoding="utf-8")
         (self.akar / "web").mkdir()
         p = mock.patch.object(server, "AKAR", self.akar)
@@ -46,16 +46,16 @@ class UjiServer(unittest.TestCase):
 
     def test_proses_selesai(self):
         r = self.web.post("/api/proses", json={"video": "a.mp4"})
-        self.assertEqual((r.status_code, r.json()["jalan"], r.json()["jenis"]), (200, True, "klip"))
+        self.assertEqual((r.status_code, r.json()["jalan"], r.json()["nama"]), (200, True, "a"))
         s = self.tunggu()
-        self.assertEqual((s["akhir"], s["persen"], s["hasil"], s["video"]), ("selesai", 7, "../a.mp4", "a"))
+        self.assertEqual((s["akhir"], s["persen"], s["hasil"], s["nama"]), ("selesai", 7, "../a.mp4", "a"))
         isi = json.loads((self.folder / ".kerja" / "pekerjaan.json").read_text(encoding="utf-8"))
         self.assertEqual((isi["mode"], isi["jumlah"]), ("wajah", 3))
 
     def test_satu_video_dalam_satu_waktu_dan_batal(self):
         self.web.post("/api/proses", json={"video": "a.mp4", "jumlah": 9})
         self.assertEqual(self.web.post("/api/proses", json={"video": "a.mp4"}).status_code, 409)
-        self.assertEqual(self.web.post("/api/video/tautan", json={"tautan": "https://youtu.be/x"}).status_code, 409)
+        self.assertEqual(self.web.post("/api/proses", json={"tautan": "https://youtu.be/dQw4w9WgXcQ"}).status_code, 409)
         self.web.post("/api/proses/batal")
         self.assertEqual(self.tunggu()["akhir"], "batal")
 
@@ -66,9 +66,19 @@ class UjiServer(unittest.TestCase):
         self.assertIn("berhenti mendadak", s["galat"])
 
     def test_tautan(self):
-        self.assertEqual(self.web.post("/api/video/tautan", json={"tautan": "https://jahat.id/x"}).status_code, 400)
-        self.assertEqual(self.web.post("/api/video/tautan", json={"tautan": " https://youtu.be/x "}).status_code, 200)
-        self.assertEqual(self.tunggu()["hasil"], "https://youtu.be/x")
+        r = self.web.post("/api/proses", json={"tautan": "https://jahat.id/x"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Tautannya salah", r.json()["detail"])
+        alamat = " https://youtu.be/dQw4w9WgXcQ?si=x "
+        self.assertEqual(self.web.post("/api/proses", json={"tautan": alamat, "jumlah": 5, "mode": "blur"}).status_code, 200)
+        s = self.tunggu()
+        self.assertEqual((s["hasil"], s["nama"]), (alamat, "dari unduhan"))
+        isi = json.loads((self.folder / ".kerja" / "pekerjaan.json").read_text(encoding="utf-8"))
+        self.assertEqual((isi["jumlah"], isi["mode"]), (5, "blur"))
+
+    def test_harus_salah_satu_sumber(self):
+        for isi in ({}, {"video": "a.mp4", "tautan": "https://youtu.be/dQw4w9WgXcQ"}):
+            self.assertEqual(self.web.post("/api/proses", json=isi).status_code, 400)
 
     def test_masukan_ditolak(self):
         for isi, kode in (({"video": "../a.mp4"}, 404), ({"video": "a.mp4", "mode": "x"}, 422),

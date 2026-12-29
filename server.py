@@ -31,7 +31,7 @@ from starlette.requests import ClientDisconnect
 
 from posting.antrean import Antrean
 from posting.youtube import Gagal, Sementara, YouTube
-from proses.tautan import sah
+from proses import momen, pemakaian, tautan
 
 AKAR = Path(__file__).resolve().parent
 JENIS_VIDEO = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"}
@@ -46,9 +46,9 @@ class Pekerjaan:
         self.kunci = threading.Lock()
         self.proses = None
         self.dibatalkan = False
-        self.status = {"jalan": False, "jenis": None, "video": None, "akhir": None}
+        self.status = {"jalan": False, "nama": "", "akhir": None}
 
-    def mulai(self, jenis, nama, isi):
+    def mulai(self, nama, isi):
         with self.kunci:
             if self.status["jalan"]:
                 raise HTTPException(409, "Masih ada video yang sedang diproses.")
@@ -63,7 +63,7 @@ class Pekerjaan:
                     [sys.executable, str(AKAR / "main.py"), "--pekerjaan", str(pekerjaan)],
                     stdin=subprocess.DEVNULL, stdout=keluaran, stderr=subprocess.STDOUT, env=lingkungan)
             self.dibatalkan = False
-            self.status = {"jalan": True, "jenis": jenis, "video": nama, "akhir": None}
+            self.status = {"jalan": True, "nama": nama, "akhir": None}
         threading.Thread(target=self._pantau, args=(self.proses,), daemon=True).start()
 
     def _pantau(self, proses):
@@ -87,7 +87,8 @@ class Pekerjaan:
                 time.sleep(0.05)  # sedang diganti oleh main.py
         if status["akhir"] == "gagal" and not kemajuan["galat"]:
             kemajuan["galat"] = "Program berhenti mendadak. Rinciannya di video/.kerja/keluaran.txt."
-        return {**kemajuan, **status}
+        # Nama video dari tautan baru diketahui setelah diunduh.
+        return {**kemajuan, **status, "nama": status["nama"] or kemajuan.get("nama", "")}
 
     def batal(self):
         with self.kunci:
@@ -102,14 +103,12 @@ class Pekerjaan:
 
 
 class Permintaan(BaseModel):
-    video: str
+    """Isi salah satu: nama file di folder video, atau tautan YouTube."""
+    video: str = Field("", max_length=300)
+    tautan: str = Field("", max_length=500)
     jumlah: int = Field(3, ge=1, le=20)
     bahasa: str = Field("id", pattern="^[a-z]{2}$")
     mode: Literal["wajah", "blur", "crop"] = "wajah"
-
-
-class Tautan(BaseModel):
-    tautan: str = Field(max_length=500)
 
 
 class Kiriman(BaseModel):
@@ -119,6 +118,11 @@ class Kiriman(BaseModel):
     kanal: str = Field(max_length=100)
     caption: str = Field(max_length=4900)
     waktu: datetime
+
+
+class Batas(BaseModel):
+    model: Literal[momen.MODEL]
+    batas: int = Field(ge=1, le=1_000_000)
 
 
 def buat_aplikasi(folder, port):
@@ -198,21 +202,20 @@ def buat_aplikasi(folder, port):
     def lihat_proses():
         return kerja.lihat()
 
-    @app.post("/api/video/tautan")
-    def ambil_tautan(permintaan: Tautan):
-        alamat = permintaan.tautan.strip()
-        if not sah(alamat):
-            raise HTTPException(400, "Tautan harus dari YouTube dan diawali https://")
-        kerja.mulai("unduh", None, {"tautan": alamat})
-        return kerja.lihat()
-
     @app.post("/api/proses")
     def mulai_proses(permintaan: Permintaan):
+        if bool(permintaan.video) == bool(permintaan.tautan.strip()):
+            raise HTTPException(400, "Pilih file video atau isi tautan YouTube, salah satu saja.")
+        isi = permintaan.model_dump()
+        if not permintaan.video:
+            if not tautan.nomor(permintaan.tautan):
+                raise HTTPException(400, tautan.SALAH)
+            kerja.mulai("", isi)
+            return kerja.lihat()
         video = next((f for f in daftar_video() if f.name == permintaan.video), None)
         if not video:
             raise HTTPException(404, "Video tidak ditemukan di folder video.")
-        isi = {**permintaan.model_dump(), "video": f"../{video.name}"}
-        kerja.mulai("klip", video.stem, isi)
+        kerja.mulai(video.stem, {**isi, "video": f"../{video.name}"})
         return kerja.lihat()
 
     @app.post("/api/proses/batal")
@@ -242,6 +245,15 @@ def buat_aplikasi(folder, port):
         if not f.is_file():
             raise HTTPException(404)
         return FileResponse(f, media_type="video/mp4", filename=f"{nama}_{berkas}" if unduh else None)
+
+    @app.get("/api/kuota")
+    def lihat_kuota():
+        return pemakaian.ringkas(momen.MODEL)
+
+    @app.post("/api/kuota/batas")
+    def atur_batas(b: Batas):
+        pemakaian.atur_batas(b.model, b.batas)
+        return lihat_kuota()
 
     # Posting
 

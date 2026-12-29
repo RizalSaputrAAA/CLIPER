@@ -14,11 +14,28 @@ from proses.transkrip import transkrip
 BAWAAN = {"jumlah": 3, "min": 20, "maks": 45, "mode": "wajah", "model": "small", "bahasa": "id"}
 
 
+def siapkan_folder(video, bahasa):
+    """Folder hasil yang belum berisi klip. Klip lama dari video yang sama tidak pernah ditimpa,
+    tetapi transkripnya dipakai lagi supaya tidak menghabiskan kuota."""
+    n, folder, lama = 1, video.parent / f"hasil_{video.stem}", []
+    while (folder / "daftar_klip.json").exists():
+        lama.append(folder)
+        n += 1
+        folder = video.parent / f"hasil_{video.stem} ({n})"
+    folder.mkdir(exist_ok=True)
+    for f in reversed(lama):
+        info = f / "transkrip_info.json"
+        if info.exists() and json.loads(info.read_text(encoding="utf-8")).get("bahasa") == bahasa:
+            for nama in ("transkrip.json", "transkrip_info.json"):
+                shutil.copyfile(f / nama, folder / nama)
+            break
+    return folder
+
+
 def buat_klip(video, p, kemajuan):
     if not video.is_file():
         raise Gagal(f"Video tidak ditemukan: {video}")
-    folder = video.parent / f"hasil_{video.stem}"
-    folder.mkdir(exist_ok=True)
+    folder = siapkan_folder(video, p["bahasa"])
     kemajuan.lapor(jumlah=p["jumlah"])
 
     kata = transkrip(video, folder, p["bahasa"], p["model"], kemajuan)
@@ -34,7 +51,7 @@ def buat_klip(video, p, kemajuan):
     if len(dipilih) < p["jumlah"]:
         kemajuan.catat(f"Hanya ada {len(dipilih)} momen yang cukup panjang di video ini.")
 
-    # Klip lama baru diganti setelah semua klip baru jadi, supaya kegagalan tidak menghapusnya.
+    # Klip dipindah ke tempatnya setelah semuanya jadi, supaya web tidak menampilkan hasil setengah jadi.
     baru = folder / "baru"
     shutil.rmtree(baru, ignore_errors=True)
     baru.mkdir()
@@ -56,10 +73,10 @@ def buat_klip(video, p, kemajuan):
         for berkas in baru.iterdir():
             ganti(berkas, folder / berkas.name)
     except PermissionError:
-        raise Gagal("Klip lama sedang dipakai program lain. Tutup pemutar videonya, lalu proses lagi.")
+        raise Gagal("Klip tidak bisa disimpan karena filenya sedang dipakai program lain. Coba lagi.")
     tulis_json(folder / "daftar_klip.json", daftar, indent=2)
     shutil.rmtree(baru, ignore_errors=True)
-    return video.stem
+    return folder.name.removeprefix("hasil_")
 
 
 def main():
@@ -92,9 +109,11 @@ def main():
         video = pekerjaan.parent / pilihan.get("video", "")
     try:
         if pilihan.get("tautan"):
-            hasil = tautan.unduh(pilihan["tautan"], pekerjaan.parent.parent, pekerjaan.parent, kemajuan)
-        else:
-            hasil = buat_klip(video.resolve(), pilihan, kemajuan)
+            folder = pekerjaan.parent.parent
+            video = folder / tautan.unduh(pilihan["tautan"], folder, pekerjaan.parent, kemajuan)
+        video = video.resolve()
+        kemajuan.lapor(nama=video.stem)
+        hasil = buat_klip(video, pilihan, kemajuan)
         kemajuan.lapor(tahap="selesai", persen=100, pesan="", hasil=hasil)
     except Gagal as salah:
         kemajuan.lapor(galat=str(salah))

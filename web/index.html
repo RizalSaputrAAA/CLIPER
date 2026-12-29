@@ -63,6 +63,9 @@
     .teks { @apply px-3 text-primary; }
     .label-status { @apply inline-flex min-h-8 items-center gap-2 rounded-lg px-3 py-1 text-sm font-medium; }
     .label-status .ikon { font-size: 18px; }
+    .pilihan-sumber { @apply lapis flex min-h-10 cursor-pointer items-center justify-center px-3 text-center pointer-coarse:min-h-12; }
+    .pilihan-sumber:has(:checked) { @apply bg-secondary-container; }
+    .pilihan-sumber:has(:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: -3px; }
     .kolom { @apply relative block; }
     .kolom > .nama { @apply absolute -top-2 left-3 px-1 text-xs text-on-surface-variant; background: var(--latar, var(--color-surface)); }
     .isian { @apply min-h-14 w-full appearance-none rounded border border-outline bg-transparent px-4 text-base outline-none; }
@@ -80,10 +83,11 @@
     <button id="buka" type="button" class="lapis fixed! right-4 bottom-24 z-10 flex min-h-14 items-center gap-3 rounded-2xl bg-primary-container px-5 text-sm font-medium text-on-primary-container shadow-lg md:relative! md:inset-auto md:w-20 md:flex-col md:gap-1 md:px-1 md:py-3 md:text-xs md:shadow-none">
       <span class="ikon" aria-hidden="true">folder_open</span><span>Buka folder hasil</span></button>
     <input id="folder" type="file" webkitdirectory multiple hidden>
-    <nav aria-label="Menu utama" class="fixed inset-x-0 bottom-0 z-10 grid h-20 grid-cols-3 bg-surface-mid pt-3 md:static md:flex md:h-auto md:flex-col md:gap-3 md:bg-transparent md:pt-0">
+    <nav aria-label="Menu utama" class="fixed inset-x-0 bottom-0 z-10 grid h-20 grid-cols-4 bg-surface-mid pt-3 md:static md:flex md:h-auto md:flex-col md:gap-3 md:bg-transparent md:pt-0">
       <a class="menu" href="#klip"><span class="ikon-menu"><span class="ikon" aria-hidden="true">movie</span></span>Klip</a>
       <a class="menu" href="#jadwal"><span class="ikon-menu"><span class="ikon" aria-hidden="true">calendar_month</span></span>Jadwal</a>
       <a class="menu" href="#hasil"><span class="ikon-menu"><span class="ikon" aria-hidden="true">bar_chart</span></span>Hasil</a>
+      <a class="menu" href="#kuota"><span class="ikon-menu"><span class="ikon" aria-hidden="true">info</span></span>Kuota</a>
     </nav>
   </div>
   <div class="min-w-0 pb-44 md:flex-1 md:pb-0">
@@ -115,21 +119,30 @@
     <h2 id="judul-proses" class="text-2xl">Proses video</h2>
     <p class="mt-3 text-sm text-on-surface-variant">Video diproses di laptop ini. Suaranya dikirim ke Groq dan transkripnya ke Gemini.</p>
     <form data-form="proses" class="mt-6 grid gap-5">
-      <div>
+      <fieldset>
+        <legend class="sr-only">Sumber video</legend>
+        <div class="grid grid-cols-2 overflow-hidden rounded-full border border-outline text-sm font-medium">
+          <label class="pilihan-sumber"><input type="radio" name="sumber" value="file" checked class="sr-only">File video</label>
+          <label class="pilihan-sumber border-l border-outline"><input type="radio" name="sumber" value="tautan" class="sr-only">Tautan YouTube</label>
+        </div>
+      </fieldset>
+      <fieldset id="sumber-file" class="min-w-0">
         <label class="kolom"><span class="nama">Video</span><select id="pilih-video" name="video" required class="isian truncate pr-12"></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
-        <button type="button" id="unggah" class="tombol teks mt-1">Unggah video lain</button>
+        <button type="button" id="unggah" class="tombol teks mt-1">Unggah video baru</button>
         <input id="berkas-video" type="file" accept="video/*,.mkv" hidden>
-      </div>
-      <div>
-        <label class="kolom"><span class="nama">Tautan YouTube</span><input id="tautan" type="url" inputmode="url" maxlength="500" placeholder="https://" autocomplete="off" class="isian"></label>
-        <button type="button" id="ambil-tautan" class="tombol teks mt-1">Ambil video dari tautan</button>
-      </div>
+      </fieldset>
+      <fieldset id="sumber-tautan" class="min-w-0" disabled hidden>
+        <label class="kolom"><span class="nama">Tautan YouTube</span><input id="tautan" name="tautan" type="text" inputmode="url" maxlength="500" required placeholder="https://youtu.be/..." autocomplete="off" autocapitalize="none" spellcheck="false" class="isian"></label>
+        <p class="mt-2 px-3 text-sm text-on-surface-variant">Pakai video milikmu atau yang sudah diizinkan pemiliknya.</p>
+      </fieldset>
       <label class="kolom"><span class="nama">Jumlah klip</span><input name="jumlah" type="number" min="1" max="20" value="3" required class="isian"></label>
       <label class="kolom"><span class="nama">Bahasa ucapan</span><select name="bahasa" class="isian pr-12"><option value="id">Indonesia</option><option value="en">Inggris</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
       <label class="kolom"><span class="nama">Bentuk gambar</span><select name="mode" class="isian pr-12"><option value="wajah">Penuh layar, ikuti wajah</option><option value="blur">Gambar utuh, latar buram</option><option value="crop">Penuh layar, tetap di tengah</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+      <p id="galat-proses" role="alert" class="rounded-xl border border-error px-4 py-3 text-sm break-words text-error" hidden></p>
+      <p id="sisa-kuota" class="text-sm text-on-surface-variant" hidden></p>
       <div class="flex justify-end gap-2">
         <button type="button" data-aksi="tutup-proses" class="tombol teks">Batal</button>
-        <button id="mulai-proses" class="tombol penuh">Mulai proses</button>
+        <button id="mulai-proses" class="tombol penuh">Proses video</button>
       </div>
     </form>
   </dialog>
