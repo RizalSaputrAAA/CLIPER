@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-dotenv
+requests
+numpy
+imageio-ffmpeg
+mediapipe>=1.0
+yt-dlp
+yt-dlp-ejs
+# Hanya dipakai bila GROQ_API_KEY kosong
+faster-whisper

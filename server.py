@@ -1,18 +1,19 @@
 """
 Server lokal Cliper: menjalankan main.py dari halaman web.
 
-Pasang dulu : pip install faster-whisper imageio-ffmpeg fastapi uvicorn
+Pasang dulu : pip install -r requirements.txt
 Cara pakai  : python server.py, atau klik dua kali jalankan.bat
 """
 import argparse
-import codecs
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -26,69 +27,63 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import ClientDisconnect
 
+from proses.tautan import sah
+
 AKAR = Path(__file__).resolve().parent
 JENIS_VIDEO = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v"}
 
 
 class Pekerjaan:
-    """Satu proses main.py. Hanya satu yang boleh berjalan karena berat di CPU."""
+    """Menjalankan main.py sebagai program terpisah. Hanya satu dalam satu waktu karena berat.
+    Untuk memindahkan proses ke komputer lain, cukup kelas ini yang diganti."""
 
-    def __init__(self):
+    def __init__(self, folder):
+        self.folder = folder / ".kerja"
         self.kunci = threading.Lock()
         self.proses = None
         self.dibatalkan = False
-        self.status = {"jalan": False, "video": None, "tahap": 0, "persen": 0, "unduh": 0,
-                       "selesai": 0, "jumlah": 0, "akhir": None, "pesan": ""}
+        self.status = {"jalan": False, "jenis": None, "video": None, "akhir": None}
 
-    def mulai(self, video, permintaan):
+    def mulai(self, jenis, nama, isi):
         with self.kunci:
             if self.status["jalan"]:
                 raise HTTPException(409, "Masih ada video yang sedang diproses.")
+            # Sisa pekerjaan sebelumnya, termasuk unduhan yang dibatalkan.
+            shutil.rmtree(self.folder, ignore_errors=True)
+            self.folder.mkdir(exist_ok=True)
+            pekerjaan = self.folder / "pekerjaan.json"
+            pekerjaan.write_text(json.dumps(isi, ensure_ascii=False), encoding="utf-8")
             lingkungan = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
-            self.proses = subprocess.Popen(
-                [sys.executable, str(AKAR / "main.py"), str(video),
-                 "--jumlah", str(permintaan.jumlah), "--bahasa", permintaan.bahasa,
-                 "--mode", permintaan.mode],
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                env=lingkungan,
-            )
+            with (self.folder / "keluaran.txt").open("wb") as keluaran:
+                self.proses = subprocess.Popen(
+                    [sys.executable, str(AKAR / "main.py"), "--pekerjaan", str(pekerjaan)],
+                    stdin=subprocess.DEVNULL, stdout=keluaran, stderr=subprocess.STDOUT, env=lingkungan)
             self.dibatalkan = False
-            self.status = {"jalan": True, "video": video.stem, "tahap": 1, "persen": 0, "unduh": 0,
-                           "selesai": 0, "jumlah": permintaan.jumlah, "akhir": None, "pesan": ""}
+            self.status = {"jalan": True, "jenis": jenis, "video": nama, "akhir": None}
         threading.Thread(target=self._pantau, args=(self.proses,), daemon=True).start()
 
     def _pantau(self, proses):
-        # main.py menulis persentase dengan \r, jadi keluaran tidak bisa dibaca per baris.
-        pengurai = codecs.getincrementaldecoder("utf-8")("replace")
-        sisa, terakhir = "", ""
-        while potongan := proses.stdout.read1(4096):
-            *baris, sisa = re.split(r"[\r\n]+", sisa + pengurai.decode(potongan))
-            # Angka kemajuan datang tanpa pemisah di belakangnya.
-            if re.fullmatch(r"\s*\d+(%| MB)", sisa):
-                baris.append(sisa)
-            for b in filter(None, map(str.strip, baris)):
-                if not re.fullmatch(r"\d+(%| MB)", b):
-                    terakhir = b
-                self._catat(b)
         kode = proses.wait()
         with self.kunci:
             akhir = "batal" if self.dibatalkan else "gagal" if kode else "selesai"
-            pesan = (sisa.strip() or terakhir) if akhir == "gagal" else ""
-            self.status = {**self.status, "jalan": False, "akhir": akhir, "pesan": pesan[-600:]}
+            self.status = {**self.status, "jalan": False, "akhir": akhir}
 
-    def _catat(self, baris):
-        ubah = {}
-        if m := re.fullmatch(r"(\d+)%", baris):
-            ubah["persen"] = int(m[1])
-        elif m := re.fullmatch(r"(\d+) MB", baris):
-            ubah["unduh"] = int(m[1])
-        elif m := re.match(r"([0-3])/3 ", baris):
-            ubah["tahap"] = int(m[1])
-        elif re.match(r"klip_\d+\.mp4 ", baris):
-            ubah["selesai"] = self.status["selesai"] + 1
-        if ubah:
-            with self.kunci:
-                self.status = {**self.status, **ubah}
+    def lihat(self):
+        with self.kunci:
+            status = self.status
+        kemajuan = {"tahap": "mulai", "persen": 0, "selesai": 0, "jumlah": 0,
+                    "pesan": "", "catatan": [], "galat": "", "hasil": ""}
+        for _ in range(3):
+            try:
+                kemajuan.update(json.loads((self.folder / "kemajuan.json").read_text(encoding="utf-8")))
+                break
+            except FileNotFoundError:
+                break
+            except (PermissionError, ValueError):
+                time.sleep(0.05)  # sedang diganti oleh main.py
+        if status["akhir"] == "gagal" and not kemajuan["galat"]:
+            kemajuan["galat"] = "Program berhenti mendadak. Rinciannya di video/.kerja/keluaran.txt."
+        return {**kemajuan, **status}
 
     def batal(self):
         with self.kunci:
@@ -106,11 +101,15 @@ class Permintaan(BaseModel):
     video: str
     jumlah: int = Field(3, ge=1, le=20)
     bahasa: str = Field("id", pattern="^[a-z]{2}$")
-    mode: Literal["blur", "crop"] = "blur"
+    mode: Literal["wajah", "blur", "crop"] = "wajah"
+
+
+class Tautan(BaseModel):
+    tautan: str = Field(max_length=500)
 
 
 def buat_aplikasi(folder, port):
-    kerja = Pekerjaan()
+    kerja = Pekerjaan(folder)
 
     @asynccontextmanager
     async def hidup(_):
@@ -175,20 +174,29 @@ def buat_aplikasi(folder, port):
 
     @app.get("/api/proses")
     def lihat_proses():
-        return kerja.status
+        return kerja.lihat()
+
+    @app.post("/api/video/tautan")
+    def ambil_tautan(permintaan: Tautan):
+        alamat = permintaan.tautan.strip()
+        if not sah(alamat):
+            raise HTTPException(400, "Tautan harus dari YouTube dan diawali https://")
+        kerja.mulai("unduh", None, {"tautan": alamat})
+        return kerja.lihat()
 
     @app.post("/api/proses")
     def mulai_proses(permintaan: Permintaan):
         video = next((f for f in daftar_video() if f.name == permintaan.video), None)
         if not video:
             raise HTTPException(404, "Video tidak ditemukan di folder video.")
-        kerja.mulai(video, permintaan)
-        return kerja.status
+        isi = {**permintaan.model_dump(), "video": f"../{video.name}"}
+        kerja.mulai("klip", video.stem, isi)
+        return kerja.lihat()
 
     @app.post("/api/proses/batal")
     def batalkan():
         kerja.batal()
-        return kerja.status
+        return kerja.lihat()
 
     @app.get("/api/hasil")
     def lihat_hasil():
@@ -205,13 +213,13 @@ def buat_aplikasi(folder, port):
         }
 
     @app.get("/hasil/{nama}/{berkas}")
-    def putar(nama: str, berkas: str):
+    def putar(nama: str, berkas: str, unduh: bool = False):
         if not re.fullmatch(r"klip_\d+\.mp4", berkas):
             raise HTTPException(404)
         f = cari_hasil(nama) / berkas
         if not f.is_file():
             raise HTTPException(404)
-        return FileResponse(f, media_type="video/mp4")
+        return FileResponse(f, media_type="video/mp4", filename=f"{nama}_{berkas}" if unduh else None)
 
     app.mount("/", StaticFiles(directory=AKAR / "web", html=True))
     return app

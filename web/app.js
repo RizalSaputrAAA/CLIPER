@@ -19,50 +19,15 @@ const hariKe = (n, pukul) => {
   return lokal(d);
 };
 
-function dataContoh() {
-  const klip = [
-    ["Kenapa warung kopi yang ramai tetap bisa bangkrut?", 74, 31.4, 6.1, "Kenapa warung kopi yang ramai tetap bisa bangkrut? Karena ramai belum tentu untung. Banyak pemilik menghitung uang masuk, tapi lupa menghitung sewa, gaji, dan bahan yang terbuang.", "setuju"],
-    ["3 kesalahan waktu menentukan harga jual", 312, 28.2, 5.4, "3 kesalahan waktu menentukan harga jual. Pertama, cuma ikut harga tetangga. Kedua, tenaga sendiri tidak dihitung. Ketiga, takut menaikkan harga padahal bahan sudah naik.", "setuju"],
-    ["Jangan pinjam modal sebelum tahu angka ini", 655, 34.8, 4.7, "Jangan pinjam modal sebelum tahu angka ini. Hitung dulu berapa gelas yang harus terjual setiap hari supaya cicilan aman. Kalau angkanya tidak masuk akal, tunda dulu.", "baru"],
-    ["Gimana cara dapat pelanggan pertama?", 948, 26.5, 4.2, "Gimana cara dapat pelanggan pertama? Mulai dari orang yang lewat setiap hari. Sapa, kasih coba, lalu ingat namanya.", "baru"],
-  ].map(([judul, mulai, durasi, skor, teks, status], i) => ({
-    id: `c${i + 1}`, sumberId: "contoh", file: `klip_${i + 1}.mp4`,
-    judul, caption: judul, mulai, durasi, skor, teks, status,
-  }));
-  return {
-    contoh: true,
-    sumber: [{
-      id: "contoh", nama: "obrolan-warung-kopi", durasi: 1230,
-      naskah: [
-        { awal: 48, teks: "Selamat datang lagi di obrolan warung. Hari ini kita duduk bareng pemilik kedai yang sudah jalan enam tahun. Langsung saja ya, ada satu hal yang sering ditanyakan orang." },
-        { awal: 106, teks: "Dulu saya juga begitu. Setiap malam laci penuh, rasanya aman. Begitu akhir bulan dicek, ternyata sisanya hampir tidak ada." },
-        { awal: 341, teks: "Saya sendiri baru berani menaikkan harga setelah dua tahun. Ternyata pelanggan tetap datang, karena yang mereka cari bukan cuma murah." },
-        { awal: 975, teks: "Oke, itu dulu obrolan kita. Sampai jumpa di episode berikutnya." },
-      ],
-    }],
-    klip,
-    akun: [
-      { id: "a1", nama: "Hitung Untung", platform: "YouTube Shorts", niche: "Keuangan usaha kecil" },
-      { id: "a2", nama: "Cerita Warung", platform: "Instagram Reels", niche: "Kisah pemilik usaha" },
-      { id: "a3", nama: "Modal Berani", platform: "TikTok", niche: "Tips memulai usaha" },
-    ],
-    jadwal: [
-      { id: "j1", klipId: "c1", akunId: "a1", waktu: hariKe(-1, 19), status: "diposting", views: 1840 },
-      { id: "j2", klipId: "c1", akunId: "a3", waktu: hariKe(-1, 20), status: "diposting", views: 3120 },
-      { id: "j3", klipId: "c2", akunId: "a2", waktu: hariKe(1, 19), status: "antre", views: null },
-    ],
-  };
-}
+const kosongkan = () => ({ sumber: [], klip: [], akun: [], jadwal: [] });
 
 function muat() {
   try {
     const d = JSON.parse(localStorage.getItem(KUNCI));
-    if (d && Array.isArray(d.klip) && Array.isArray(d.sumber)) {
-      if (d.contoh) d.sumber = dataContoh().sumber;
-      return d;
-    }
-  } catch { /* data rusak: mulai dari contoh */ }
-  return dataContoh();
+    // Versi lama menyimpan data contoh. Data itu dibuang.
+    if (d && !d.contoh && Array.isArray(d.klip) && Array.isArray(d.sumber)) return d;
+  } catch { /* data rusak: mulai dari kosong */ }
+  return kosongkan();
 }
 
 let S = muat();
@@ -82,6 +47,9 @@ function simpan() {
 let tundaPesan;
 function pesan(teks) {
   $("#pesan").textContent = teks;
+  // Dipasang ulang sebagai popover supaya tampil di atas dialog yang sedang terbuka.
+  if ($("#pesan").matches(":popover-open")) $("#pesan").hidePopover();
+  $("#pesan").showPopover();
   $("#pesan").style.opacity = 1;
   clearTimeout(tundaPesan);
   tundaPesan = setTimeout(() => { $("#pesan").style.opacity = 0; }, 4500);
@@ -150,13 +118,18 @@ function naskah(sumber, daftar) {
     + selaNaskah(ambil(Infinity), `${sumber.id}-akhir`);
 }
 
+function alamatUnduh(k) {
+  const alamat = berkasVideo.get(k.id);
+  return pakaiServer ? `${alamat}&unduh=true` : alamat;
+}
+
 function pratinjau(k) {
   const alamat = berkasVideo.get(k.id);
   if (alamat) return `<video controls playsinline src="${alamat}" class="mx-auto aspect-[9/16] w-52 rounded-xl bg-on-surface"></video>`;
   const kata = k.teks.split(" ").slice(0, 4);
   return `<div class="mx-auto flex aspect-[9/16] w-52 flex-col justify-end rounded-xl bg-on-surface p-4 text-center text-white">
       <p class="mb-14 text-xl leading-tight font-medium">${kata.map((w, i) => i === 1 ? `<span class="text-primary-container">${esc(w)}</span>` : esc(w)).join(" ")}</p>
-      <p class="text-sm">${S.contoh ? "Klip contoh, tanpa video" : pakaiServer ? "Video klip ini sudah diganti atau dihapus" : "Buka lagi folder hasil untuk memutar video"}</p>
+      <p class="text-sm">${pakaiServer ? "Video klip ini sudah diganti atau dihapus" : "Buka lagi folder hasil untuk memutar video"}</p>
     </div>`;
 }
 
@@ -185,8 +158,10 @@ function panel(k, daftar) {
         <div class="flex gap-1">${geser(daftar[i - 1], "Klip sebelumnya", "mundur", "chevron_left")}${geser(daftar[i + 1], "Klip berikutnya", "maju", "chevron_right")}</div>
       </div>
       <div class="mt-3">${pratinjau(k)}</div>
+      ${k.hook ? `<p class="mt-4 px-3 text-sm break-words text-on-surface-variant">Tulisan di video: <span class="text-on-surface">${esc(k.hook)}</span></p>` : ""}
       <label class="kolom mt-6"><span class="nama">Caption</span><textarea id="caption" rows="3" class="isian py-4">${esc(k.caption)}</textarea></label>
-      <button type="button" id="salin" data-aksi="salin" class="tombol teks">${ikon("content_copy")}Salin caption</button>
+      <div class="flex flex-wrap items-center gap-1"><button type="button" id="salin" data-aksi="salin" class="tombol teks">${ikon("content_copy")}Salin caption</button>
+      ${berkasVideo.has(k.id) ? `<a id="unduh" class="tombol teks" href="${esc(alamatUnduh(k))}" download="${esc(`${k.sumberId}_${k.file}`)}">Unduh klip</a>` : ""}</div>
       ${jadwal.length ? `<ul class="mt-2 px-3 text-sm">${jadwal.map((j) => `<li class="py-0.5"><span class="font-medium">${esc(cariAkun(j.akunId)?.nama)}</span>, ${j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
       ${tindakan(k)}
     </div>`;
@@ -302,9 +277,8 @@ const HALAMAN = { klip: halamanKlip, jadwal: halamanJadwal, hasil: halamanHasil 
 function gambar() {
   const rute = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "klip";
   const fokus = document.activeElement?.id;
-  const tanda = S.contoh ? `<p class="flex items-center gap-3 bg-surface-mid px-4 py-3 text-sm lg:px-10">${ikon("info")}Ini data contoh. ${pakaiServer ? "Klik Proses video" : "Buka folder hasil"} untuk menggantinya dengan klip Anda.</p>` : "";
   const gulir = $("#panel")?.scrollTop;
-  $("#isi").innerHTML = tanda + HALAMAN[rute]();
+  $("#isi").innerHTML = HALAMAN[rute]();
   if (gulir && $("#panel")) $("#panel").scrollTop = gulir;
   document.querySelectorAll(".menu").forEach((a) => {
     if (a.hash === `#${rute}`) a.setAttribute("aria-current", "page");
@@ -453,7 +427,6 @@ function pasangHasil(nama, daftar, kata, alamat) {
   const durasi = Math.max(1, kata.at(-1)?.akhir || 0, ...daftar.map((d) => d.mulai + d.durasi));
   const naskah = susunNaskah(kata, daftar);
 
-  if (S.contoh) S = { contoh: false, sumber: [], klip: [], akun: [], jadwal: [] };
   const lama = new Map(S.klip.map((k) => [k.id, k]));
   // main.py menimpa klip_1.mp4 dan seterusnya, jadi alamat lama tidak lagi cocok.
   for (const k of S.klip.filter((x) => x.sumberId === nama && berkasVideo.has(x.id))) {
@@ -567,6 +540,22 @@ $("#berkas-video").addEventListener("change", (e) => {
   x.send(berkas);
 });
 
+$("#ambil-tautan").addEventListener("click", async () => {
+  const kolom = $("#tautan");
+  if (!kolom.value.trim()) { pesan("Tempel tautan YouTube dulu."); return kolom.focus(); }
+  try {
+    const status = await api("/api/video/tautan", { tautan: kolom.value });
+    kolom.value = "";
+    $("#dialog-proses").close();
+    tampilProses(status);
+    pantauProses();
+  } catch (e) { pesan(e.message); }
+});
+$("#tautan").addEventListener("keydown", (e) => {
+  // Enter di kolom ini berarti ambil video, bukan mulai memproses video yang terpilih.
+  if (e.key === "Enter") { e.preventDefault(); $("#ambil-tautan").click(); }
+});
+
 async function mulaiProses(f) {
   try {
     const status = await api("/api/proses", { ...f, jumlah: Number(f.jumlah) });
@@ -590,14 +579,22 @@ function tampilProses(p) {
     $("#proses-teks").textContent = p.pesan;
     return;
   }
-  const tahap = p.tahap === 0 ? `mengunduh model suara, ${p.unduh} MB dari sekitar 480 MB. Hanya sekali.`
-    : p.tahap === 1 ? `mengubah suara jadi teks, ${p.persen}%`
-    : p.tahap === 2 ? "memilih momen"
-    : `memotong klip ${Math.min(p.selesai + 1, p.jumlah)} dari ${p.jumlah}`;
-  $("#proses-teks").textContent = `${p.video}: ${tahap}`;
-  if (p.tahap === 2) batang.removeAttribute("value");
-  else if (p.tahap === 0) batang.value = Math.min(99, p.unduh / 4.84);
-  else batang.value = p.tahap === 1 ? p.persen : p.selesai / p.jumlah * 100;
+  const klip = `klip ${Math.min(p.selesai + 1, p.jumlah)} dari ${p.jumlah}`;
+  const tahap = {
+    mulai: "bersiap",
+    unduh: `mengambil video dari YouTube, ${p.persen}%`,
+    model: "mengunduh model suara, sekitar 480 MB. Hanya sekali",
+    audio: "mengambil suara dari video",
+    teks: `mengubah suara jadi teks, ${p.persen}%`,
+    momen: "memilih momen",
+    wajah: `mencari wajah di ${klip}`,
+    potong: `memotong ${klip}`,
+    selesai: "menyimpan hasil",
+  }[p.tahap] || "memproses";
+  $("#proses-teks").textContent = `${p.video ? `${p.video}: ` : ""}${tahap}${p.pesan ? `. ${p.pesan}` : ""}`;
+  if (["unduh", "teks"].includes(p.tahap)) batang.value = p.persen;
+  else if (["wajah", "potong"].includes(p.tahap)) batang.value = p.selesai / p.jumlah * 100;
+  else batang.removeAttribute("value");
 }
 
 async function pantauProses() {
@@ -611,26 +608,45 @@ async function pantauProses() {
     $("#buka").disabled = false;
     $("#proses").hidden = true;
     if (p.akhir === "batal") return pesan("Proses dibatalkan");
-    if (p.akhir === "gagal") return tampilProses({ jalan: false, pesan: `${p.video} gagal diproses. ${p.pesan}` });
+    if (p.akhir === "gagal") return tampilProses({ jalan: false, pesan: `${p.video ? `${p.video} gagal diproses. ` : ""}${p.galat}` });
+    if (p.jenis === "unduh") {
+      await isiPilihanVideo(p.hasil);
+      pesan("Video sudah diambil. Atur pilihannya, lalu mulai proses.");
+      if (!$("#dialog-proses").open) $("#dialog-proses").showModal();
+      return;
+    }
     const n = await muatHasil(p.video);
     location.hash = "klip";
     ubah(`${n} klip selesai dibuat`);
+    if (p.catatan.length) tampilProses({ jalan: false, pesan: p.catatan.join(" ") });
   } catch (e) {
     tampilProses({ jalan: false, pesan: e.message });
   }
+}
+
+// Web online tidak punya server.py, jadi klip dibaca dari folder tayang/ yang ikut di-deploy.
+async function muatTayangan() {
+  let semua;
+  try { semua = await api("tayang/daftar.json"); } catch { return; }
+  if (!Array.isArray(semua) || !semua.length) return;
+  for (const h of semua) {
+    pasangHasil(h.nama, h.daftar, h.kata, (d) => `tayang/${encodeURIComponent(h.nama)}/${encodeURIComponent(d.file)}?v=${h.versi}`);
+  }
+  simpan();
+  gambar();
 }
 
 async function sambungServer() {
   if (!location.protocol.startsWith("http")) return;
   try {
     await api("/api/video");
-  } catch { return; }
+  } catch { return muatTayangan(); }
   pakaiServer = true;
   $("#buka .ikon").textContent = "movie";
   $("#buka span:last-child").textContent = "Proses video";
   try {
     for (const nama of await api("/api/hasil")) await muatHasil(nama);
-    if (!S.contoh) simpan();
+    simpan();
     if ((await api("/api/proses")).jalan) pantauProses();
   } catch (e) { pesan(e.message); }
   gambar();

@@ -1,0 +1,29 @@
+feature,area,priority,original,clone,notes
+Unggah video dari web,masukan,must,yes,yes,Di laptop
+Proses video dari web,proses,must,yes,yes,Di laptop tanpa GPU
+Lihat kemajuan proses,proses,must,yes,yes,
+Batalkan proses,proses,must,no,yes,
+Transkrip dengan waktu per kata,proses,must,yes,yes,Groq; Whisper lokal bila tanpa kunci
+Pilih momen otomatis,proses,must,yes,yes,Aturan sederhana sebagai cadangan Gemini
+Klip 9:16 bersubtitle,proses,must,yes,yes,
+Tonton klip di web,klip,must,yes,yes,
+Unduh klip,klip,must,yes,yes,
+Edit caption,klip,must,yes,yes,Tersimpan di browser
+Data sama di HP dan laptop,data,should,yes,no,Perlu database
+Editor potongan per kata,editor,must,yes,no,
+Tulisan hook,proses,must,yes,partial,"Tampil di video; belum bisa diubah, menunggu editor"
+Pilih momen dengan LLM,proses,must,yes,yes,Gemini; model kedua dipakai bila yang pertama penuh
+Bingkai mengikuti wajah,proses,must,yes,yes,"MediaPipe, 3 frame per detik"
+Jadwalkan klip,posting,must,yes,partial,Baru berupa catatan
+Posting otomatis ke akun,posting,must,yes,no,Tujuan utama dosen; TikTok perlu paket berbayar Upload-Post
+Views per klip,posting,could,yes,partial,Diisi manual
+Beberapa gaya subtitle,editor,could,yes,no,
+Dua pembicara ditumpuk,proses,could,yes,no,
+Format 1:1 dan 16:9,proses,could,yes,no,
+Ambil video dari tautan YouTube,masukan,must,yes,yes,Unggah file bila YouTube menolak
+Sulih suara,suara,could,yes,no,Perlu kunci ElevenLabs
+Autopilot,posting,could,yes,no,
+Video dengan aktor AI,ai shorts,should,yes,no,Perlu fal.ai dan ElevenLabs; berbayar per video
+Judul dan deskripsi YouTube,youtube studio,should,yes,no,
+Thumbnail YouTube,youtube studio,should,yes,no,Pembuatan gambar AI berbayar
+Login dan pembayaran,lain,could,yes,no,Ditulis sendiri dari nol bila diperlukan
