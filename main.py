@@ -8,7 +8,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from proses import Gagal, Kemajuan, ganti, momen, render, tautan, tulis_json, wajah
+from proses import Gagal, Kemajuan, ganti, judul, momen, render, tautan, tulis_json, wajah
 from proses.transkrip import transkrip
 
 BAWAAN = {"jumlah": 3, "min": 20, "maks": 45, "mode": "wajah", "model": "small", "bahasa": "id"}
@@ -108,6 +108,10 @@ def main():
         pilihan.update(json.loads(pekerjaan.read_text(encoding="utf-8")))
         video = pekerjaan.parent / pilihan.get("video", "")
     try:
+        if pilihan.get("jenis") == "judul":
+            hasil = judul.perbarui(pekerjaan.parent.parent / pilihan["folder"], pilihan["isian"], pilihan["buat"], kemajuan)
+            kemajuan.lapor(tahap="selesai", persen=100, pesan="", hasil=hasil)
+            return
         if pilihan.get("tautan"):
             folder = pekerjaan.parent.parent
             video = folder / tautan.unduh(pilihan["tautan"], folder, pekerjaan.parent, kemajuan)

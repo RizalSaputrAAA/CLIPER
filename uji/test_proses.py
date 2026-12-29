@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from proses import Gagal, Kemajuan, audio, ffmpeg, momen, pemakaian, render, tautan, transkrip, wajah
+from proses import Gagal, Kemajuan, audio, ffmpeg, judul, momen, pemakaian, render, tautan, transkrip, wajah
 
 
 def setUpModule():
@@ -166,6 +166,113 @@ class UjiTranskrip(unittest.TestCase):
         self.assertFalse((self.folder / "transkrip_bagian.json").exists())
 
 
+def jawab(klip):
+    return 200, {"candidates": [{"content": {"parts": [{"text": json.dumps({"klip": klip})}]}}]}, {}
+
+
+class UjiJudul(unittest.TestCase):
+    TEKS = ["orang miskin susah keluar karena miskin itu mahal", "cari diskon 27 ribu selama tiga jam", "umur 19 cari uang"]
+
+    def buat(self, *jawaban, usulan=("", "", ""), hindari=()):
+        k = Kemajuan()
+        with Tiruan(*jawaban) as t, mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), \
+                mock.patch.object(momen.time, "sleep"), mock.patch.dict(os.environ, {"GEMINI_MODEL": ""}), \
+                mock.patch.object(momen.time, "monotonic", side_effect=range(0, 100000, 25)):
+            return momen.buat_judul(self.TEKS, usulan, "k", k, hindari), t, k
+
+    @staticmethod
+    def isi(*judul):
+        return jawab([{"nomor": n, "judul": j} for n, j in enumerate(judul)])
+
+    def test_semua_dalam_satu_permintaan(self):
+        baik = ["Kenapa Orang Miskin Susah Keluar dari Kemiskinan", "Berburu Diskon 27 Ribu Itu Rugi", "Umur 19 Fokus Cari Uang Dulu"]
+        jadi, t, _ = self.buat(self.isi(*baik))
+        self.assertEqual((jadi, len(t.masuk)), (baik, 1))
+        kiriman = json.loads(t.masuk[0][1])["contents"][0]["parts"][0]["text"]
+        self.assertTrue(all(x in kiriman for x in self.TEKS))
+
+    def test_diperpendek_satu_kali_saja(self):
+        panjang = "Ini Judul yang Kepanjangan Sekali Sampai Lebih Lima Puluh Huruf"
+        jadi, t, _ = self.buat(self.isi("Miskin Itu Mahal Banget Ternyata", panjang, panjang),
+                               jawab([{"nomor": 1, "judul": "Berburu Diskon Itu Buang Waktu"}, {"nomor": 2, "judul": panjang}]),
+                               self.isi("x", "x", "x"))
+        self.assertEqual(jadi, ["Miskin Itu Mahal Banget Ternyata", "Berburu Diskon Itu Buang Waktu", ""])
+        self.assertEqual(len(t.masuk), 2)
+        self.assertIn(panjang, json.loads(t.masuk[1][1])["contents"][0]["parts"][0]["text"])
+
+    def test_aturan(self):
+        for j, sah in (("Kenapa Miskin Itu Mahal Banget", True), ("Orang miskin itu ya...", False), ("Miskin Itu Mahal", False),
+                       ("Rugi 99 Juta Gara-gara Miskin", False), ("satu dua tiga empat lima enam tujuh delapan sembilan", False),
+                       ("Miskin Itu Mahal Banget Lho", False)):
+            self.assertEqual(momen.layak(j, self.TEKS[0], ["miskin itu mahal banget, lho!"]), sah, j)
+
+    def test_model_kedua_dipakai(self):
+        jadi, t, _ = self.buat((429, {"error": {"quotaId": "PerDay"}}, {}), self.isi("Miskin Itu Mahal Banget Ternyata"))
+        self.assertEqual(jadi[0], "Miskin Itu Mahal Banget Ternyata")
+
+    def test_semua_gagal_tetap_kosong(self):
+        jadi, _, k = self.buat((503, {}, {}))
+        self.assertEqual(jadi, ["", "", ""])
+        self.assertIn("penuh", k.isi["catatan"][0])
+
+
+class UjiGantiJudul(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.folder = Path(d.name) / "hasil_v"
+        self.folder.mkdir()
+        self.video = Path(d.name) / "v.mp4"
+        ffmpeg("-f", "lavfi", "-i", "color=gray:s=320x180:r=30:d=8", "-f", "lavfi", "-i", "sine=d=8", self.video)
+        kata = kata_dari("satu dua tiga empat lima enam", 1)
+        klip = {"judul": "Judul Lama Sekali Ini", "hook": "Judul Lama Sekali Ini", "skor": 1, "alasan": "", "kata": kata}
+        self.d = render.potong(self.video, klip, 1, self.folder, "crop")
+        (self.folder / "daftar_klip.json").write_text(json.dumps([self.d]))
+        (self.folder / "transkrip.json").write_text(json.dumps(kata))
+        (self.folder / "transkrip_info.json").write_text(json.dumps({"ukuran": self.video.stat().st_size}))
+
+    def kuning(self, berkas):
+        """Banyaknya titik kuning di area judul pada detik pertama."""
+        ffmpeg("-ss", 1, "-i", self.folder / berkas, "-frames:v", 1, "-vf", "crop=1080:400:0:100,scale=108:40,format=rgb24",
+               "-f", "rawvideo", self.folder / "x.raw")
+        b = (self.folder / "x.raw").read_bytes()
+        return sum(b[i] > 200 and b[i + 1] > 180 and b[i + 2] < 120 for i in range(0, len(b), 3))
+
+    def isi(self):
+        return json.loads((self.folder / "daftar_klip.json").read_text(encoding="utf-8"))[0]
+
+    def test_tanpa_video_asli(self):
+        self.assertGreater(self.kuning("klip_1.mp4"), 100)
+        self.assertEqual(self.kuning("dasar_1.mp4"), 0)
+        self.video.unlink()
+        lama = self.kuning("klip_1.mp4")
+        judul.perbarui(self.folder, {"klip_1.mp4": "Pendek Aja Nih Bos"}, [], Kemajuan())
+        self.assertTrue(0 < self.kuning("klip_1.mp4") < lama)
+        self.assertEqual((self.isi()["hook"], self.isi()["mulai"], self.isi()["teks"]),
+                         ("Pendek Aja Nih Bos", self.d["mulai"], self.d["teks"]))
+        self.assertFalse((self.folder / "baru").exists())
+
+    def test_klip_lama_dari_video_asli(self):
+        (self.folder / "dasar_1.mp4").unlink()
+        judul.perbarui(self.folder, {"klip_1.mp4": "Judul Baru Buat Klip"}, [], Kemajuan())
+        self.assertTrue((self.folder / "dasar_1.mp4").exists())
+        self.assertEqual(self.isi()["hook"], "Judul Baru Buat Klip")
+
+    def test_kuota_tidak_terpakai_bila_tidak_bisa(self):
+        (self.folder / "dasar_1.mp4").unlink()
+        self.video.unlink()
+        with mock.patch.object(momen, "tanya", side_effect=AssertionError("tidak boleh memanggil Gemini")), \
+                self.assertRaisesRegex(Gagal, "video aslinya"):
+            judul.perbarui(self.folder, {}, ["klip_1.mp4"], Kemajuan())
+
+    def test_gemini_gagal_judul_lama_tetap(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), \
+                mock.patch.object(momen, "tanya", side_effect=momen.GeminiGagal("Kuota Gemini habis.")), \
+                self.assertRaisesRegex(Gagal, "Kuota Gemini habis"):
+            judul.perbarui(self.folder, {}, ["klip_1.mp4"], Kemajuan())
+        self.assertEqual(self.isi()["hook"], "Judul Lama Sekali Ini")
+
+
 class UjiMomen(unittest.TestCase):
     def setUp(self):
         # 20 kalimat, masing-masing 5 detik.
@@ -173,11 +280,11 @@ class UjiMomen(unittest.TestCase):
                                                                f"yaitu {n}.", n * 5)]
 
     def pilih(self, *klip, jawaban=None, jumlah=2):
-        dasar = {"judul": "Judul", "hook": "Hook", "skor": 8, "alasan": "bagus"}
-        isi = {"candidates": [{"content": {"parts": [
-            {"text": json.dumps({"klip": [{**dasar, "awal": a, "akhir": b} for a, b in klip]})}]}}]}
+        dasar = {"skor": 8, "alasan": "bagus"}
+        isi = jawab([{**dasar, "awal": a, "akhir": b, "judul": f"Judul uji nomor {'abcdefg'[n]}"}
+                     for n, (a, b) in enumerate(klip)])
         k = Kemajuan()
-        with Tiruan(jawaban or (200, isi, {})) as t, mock.patch.dict(os.environ, {"GEMINI_API_KEY": "kunci-uji"}), \
+        with Tiruan(jawaban or isi) as t, mock.patch.dict(os.environ, {"GEMINI_API_KEY": "kunci-uji"}), \
                 mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), mock.patch.object(momen.time, "sleep"), \
                 mock.patch.object(momen, "TUNGGU_MAKS", 0.2):
             return momen.pilih(self.kata, jumlah, 20, 45, k), k.isi["catatan"], t
@@ -185,7 +292,8 @@ class UjiMomen(unittest.TestCase):
     def test_pilihan_gemini_dipakai(self):
         hasil, catatan, t = self.pilih((10, 15), (0, 4))
         self.assertEqual([h["kata"][0]["awal"] for h in hasil], [0, 50])
-        self.assertEqual((hasil[0]["hook"], catatan), ("Hook", []))
+        self.assertEqual((hasil[0]["hook"], hasil[0]["judul"], catatan, len(t.masuk)),
+                         ("Judul uji nomor b", "Judul uji nomor b", [], 1))
         self.assertEqual(t.masuk[0][0]["x-goog-api-key"], "kunci-uji")
 
     def test_durasi_dirapikan(self):
@@ -193,12 +301,12 @@ class UjiMomen(unittest.TestCase):
             hasil, _, _ = self.pilih((i, j), jumlah=1)
             lama = hasil[0]["kata"][-1]["akhir"] - hasil[0]["kata"][0]["awal"]
             self.assertTrue(20 <= lama <= 45, lama)
-            self.assertEqual(hasil[0]["judul"], "Judul")
+            self.assertEqual(hasil[0]["judul"], "Judul uji nomor a")
 
     def test_nomor_ngawur_dan_tumpang_diganti_aturan(self):
         hasil, _, _ = self.pilih((90, 95), (5, 2), (0, 4), (3, 8))
         self.assertEqual(len(hasil), 2)
-        self.assertEqual(sum(h["judul"] == "Judul" for h in hasil), 1)
+        self.assertEqual(sum(h["alasan"] == "bagus" for h in hasil), 1)
         self.assertLessEqual(hasil[0]["kata"][-1]["akhir"], hasil[1]["kata"][0]["awal"])
 
     def tanya(self, *jawaban):
@@ -233,6 +341,9 @@ class UjiMomen(unittest.TestCase):
             hasil, catatan, _ = self.pilih(jawaban=jawaban)
             self.assertEqual(len(hasil), 2)
             self.assertIn(teks, catatan[0])
+            # Judul tidak pernah diambil dari potongan ucapan.
+            self.assertEqual([h["hook"] for h in hasil], ["", ""])
+            self.assertIn("belum punya judul", catatan[-1])
 
 
 class UjiWajah(unittest.TestCase):

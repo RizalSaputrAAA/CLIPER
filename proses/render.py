@@ -1,6 +1,7 @@
 """Membuat klip 1080x1920 bersubtitle dengan FFmpeg."""
 import functools
 import os
+import shutil
 
 from . import Gagal, ffmpeg
 
@@ -32,10 +33,15 @@ def aman(teks):
     return teks.replace("\\", "").replace("{", "(").replace("}", ")")
 
 
-def tulis_subtitle(klip, mulai, durasi, berkas, penuh):
-    # Pada gambar utuh ada ruang kosong di atas video. Pada layar penuh, hook hanya tampil sebentar.
+def tulis_judul(judul, durasi, berkas, penuh):
+    # Pada gambar utuh ada ruang kosong di atas video. Pada layar penuh, judul hanya tampil sebentar.
     gaya, habis = ("Hook", min(durasi, LAMA_HOOK)) if penuh else ("Judul", durasi)
-    baris = [f"Dialogue: 0,{waktu(0)},{waktu(habis)},{gaya},{aman(klip['hook'])}"]
+    baris = f"Dialogue: 0,{waktu(0)},{waktu(habis)},{gaya},{aman(judul)}\n" if judul else ""
+    berkas.write_text(KEPALA_ASS + baris, encoding="utf-8")
+
+
+def tulis_subtitle(klip, mulai, durasi, berkas):
+    baris = []
 
     # Tampilkan 3 sampai 4 kata sekaligus, kata yang sedang diucapkan berwarna kuning.
     grup, isi = [], []
@@ -117,26 +123,41 @@ def rentang(klip):
     return mulai, klip["kata"][-1]["akhir"] + 0.35 - mulai
 
 
-def potong(video, klip, nomor, folder, mode, jalur=None):
-    mulai, durasi = rentang(klip)
-    ass, keluaran = f"klip_{nomor}.ass", f"klip_{nomor}.mp4"
-    tulis_subtitle(klip, mulai, durasi, folder / ass, penuh=mode != "blur")
-    gambar = susun_gambar(mode, jalur)
-
-    # Bila chip grafis gagal di tengah jalan, klip yang sama diulang dengan prosesor.
+def jalankan(nomor, folder, susun):
+    """Bila chip grafis gagal di tengah jalan, klip yang sama diulang dengan prosesor."""
     for enkoder in dict.fromkeys((pilih_enkoder(), "libx264")):
         bentuk, pilihan = ENKODER[enkoder]
         # Dijalankan dari dalam folder hasil supaya alamat subtitle aman di Windows.
-        p = ffmpeg("-ss", f"{mulai:.3f}", "-t", f"{durasi:.3f}", "-i", video,
-                   "-filter_complex", f"{gambar};[v0]ass={ass},setsar=1,format={bentuk}[v]",
-                   "-map", "[v]", "-map", "0:a:0", "-c:v", enkoder, *pilihan,
-                   "-c:a", "aac", "-b:a", "160k", "-ar", 48000, "-movflags", "+faststart",
-                   keluaran, folder=folder)
+        p = ffmpeg(*susun(bentuk, ["-c:v", enkoder, *pilihan]), folder=folder)
         if not p.returncode:
-            break
+            return
         print(p.stderr[-2000:], flush=True)
-    else:
-        raise Gagal(f"FFmpeg gagal membuat klip {nomor}: {p.stderr.strip()[-300:]}")
-    return {"file": keluaran, "judul": klip["judul"], "hook": klip["hook"], "mulai": round(mulai, 1),
+    raise Gagal(f"FFmpeg gagal membuat klip {nomor}: {p.stderr.strip()[-300:]}")
+
+
+def potong(video, klip, nomor, folder, mode, jalur=None):
+    """Membuat klip_N.mp4, dan dasar_N.mp4 yang sama tetapi tanpa judul supaya judulnya bisa diganti nanti."""
+    mulai, durasi = rentang(klip)
+    tulis_subtitle(klip, mulai, durasi, folder / f"klip_{nomor}.ass")
+    tulis_judul(klip["hook"], durasi, folder / f"judul_{nomor}.ass", penuh=mode != "blur")
+    suara = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k", "-ar", 48000, "-movflags", "+faststart"]
+    jalankan(nomor, folder, lambda bentuk, enkoder: [
+        "-ss", f"{mulai:.3f}", "-t", f"{durasi:.3f}", "-i", video, "-filter_complex",
+        f"{susun_gambar(mode, jalur)};[v0]ass=klip_{nomor}.ass,setsar=1,split[a1][b1];"
+        f"[a1]format={bentuk}[dasar];[b1]ass=judul_{nomor}.ass,format={bentuk}[v]",
+        "-map", "[dasar]", *enkoder, *suara, f"dasar_{nomor}.mp4",
+        "-map", "[v]", *enkoder, *suara, f"klip_{nomor}.mp4"])
+    return {"file": f"klip_{nomor}.mp4", "judul": klip["judul"], "hook": klip["hook"], "mulai": round(mulai, 1),
             "durasi": round(durasi, 1), "skor": klip["skor"], "alasan": klip["alasan"], "mode": mode,
-            "teks": " ".join(k["teks"] for k in klip["kata"])}
+            "video": video.name, "teks": " ".join(k["teks"] for k in klip["kata"])}
+
+
+def ganti_judul(folder, nomor, judul, durasi, mode, tujuan):
+    """Menulis ulang judul di atas dasar_N.mp4. Video aslinya tidak diperlukan."""
+    tulis_judul(judul, durasi, tujuan / f"judul_{nomor}.ass", penuh=mode != "blur")
+    if not judul:
+        shutil.copyfile(folder / f"dasar_{nomor}.mp4", tujuan / f"klip_{nomor}.mp4")
+        return
+    jalankan(nomor, tujuan, lambda bentuk, enkoder: [
+        "-i", folder / f"dasar_{nomor}.mp4", "-vf", f"ass=judul_{nomor}.ass,format={bentuk}",
+        *enkoder, "-c:a", "copy", "-movflags", "+faststart", f"klip_{nomor}.mp4"])

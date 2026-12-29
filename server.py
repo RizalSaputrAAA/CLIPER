@@ -46,7 +46,7 @@ class Pekerjaan:
         self.kunci = threading.Lock()
         self.proses = None
         self.dibatalkan = False
-        self.status = {"jalan": False, "nama": "", "akhir": None}
+        self.status = {"jalan": False, "jenis": "klip", "nama": "", "akhir": None}
 
     def mulai(self, nama, isi):
         with self.kunci:
@@ -63,7 +63,7 @@ class Pekerjaan:
                     [sys.executable, str(AKAR / "main.py"), "--pekerjaan", str(pekerjaan)],
                     stdin=subprocess.DEVNULL, stdout=keluaran, stderr=subprocess.STDOUT, env=lingkungan)
             self.dibatalkan = False
-            self.status = {"jalan": True, "nama": nama, "akhir": None}
+            self.status = {"jalan": True, "jenis": isi.get("jenis", "klip"), "nama": nama, "akhir": None}
         threading.Thread(target=self._pantau, args=(self.proses,), daemon=True).start()
 
     def _pantau(self, proses):
@@ -109,6 +109,14 @@ class Permintaan(BaseModel):
     jumlah: int = Field(3, ge=1, le=20)
     bahasa: str = Field("id", pattern="^[a-z]{2}$")
     mode: Literal["wajah", "blur", "crop"] = "wajah"
+
+
+class Judul(BaseModel):
+    """Judul baru untuk klip yang sudah jadi: diisi sendiri (isian) atau ditulis Gemini (buat)."""
+    sumber: str = Field(max_length=200)
+    isian: dict[str, str] = Field({}, max_length=20)
+    buat: list[str] = Field([], max_length=20)
+    setuju: bool = False  # pengguna sudah menyetujui perubahan klip yang terjadwal
 
 
 class Kiriman(BaseModel):
@@ -221,6 +229,26 @@ def buat_aplikasi(folder, port):
     @app.post("/api/proses/batal")
     def batalkan():
         kerja.batal()
+        return kerja.lihat()
+
+    @app.post("/api/judul")
+    def ubah_judul(j: Judul):
+        f = cari_hasil(j.sumber)
+        isian = {berkas: " ".join(teks.split()) for berkas, teks in j.isian.items()}
+        for teks in isian.values():
+            if not teks:
+                raise HTTPException(400, "Judulnya masih kosong.")
+            if len(teks) > momen.HURUF_JUDUL:
+                raise HTTPException(400, f"Judul paling panjang {momen.HURUF_JUDUL} huruf. Sekarang {len(teks)} huruf.")
+        klip = {d["file"]: f"{j.sumber}@{d['mulai']:.10g}+{d['durasi']:.10g}"
+                for d in json.loads((f / "daftar_klip.json").read_text(encoding="utf-8"))}
+        diminta = {*isian, *j.buat}
+        if not diminta or not diminta <= klip.keys():
+            raise HTTPException(404, "Klipnya tidak ditemukan. Muat ulang halaman, lalu coba lagi.")
+        terjadwal = {d["klip"] for d in antrean.lihat()}
+        if not j.setuju and any(klip[b] in terjadwal for b in diminta):
+            raise HTTPException(409, "Klip ini sudah dijadwalkan, jadi tidak diubah tanpa persetujuanmu.")
+        kerja.mulai(j.sumber, {"jenis": "judul", "folder": f.name, "isian": isian, "buat": j.buat})
         return kerja.lihat()
 
     @app.get("/api/hasil")

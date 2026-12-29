@@ -28,7 +28,7 @@ class UjiServer(unittest.TestCase):
             "p=Path(sys.argv[2]); d=json.loads(p.read_text(encoding='utf-8'))\n"
             "k=p.with_name('kemajuan.json')\n"
             "if d.get('jumlah')==20: sys.exit(3)\n"
-            "k.write_text(json.dumps({'tahap':'potong','persen':7,'nama':'dari unduhan','hasil':d['video'] or d['tautan']}))\n"
+            "k.write_text(json.dumps({'tahap':'potong','persen':7,'nama':'dari unduhan','hasil':d.get('video') or d.get('tautan') or d['folder']}))\n"
             "time.sleep(30 if d.get('jumlah')==9 else 0)\n", encoding="utf-8")
         (self.akar / "web").mkdir()
         p = mock.patch.object(server, "AKAR", self.akar)
@@ -86,6 +86,26 @@ class UjiServer(unittest.TestCase):
             self.assertEqual(self.web.post("/api/proses", json=isi).status_code, kode)
         r = self.web.post("/api/proses", json={"video": "a.mp4"}, headers={"Origin": "https://jahat.id"})
         self.assertEqual(r.status_code, 403)
+
+    def test_ubah_judul(self):
+        f = self.folder / "hasil_a"
+        f.mkdir()
+        (f / "daftar_klip.json").write_text(json.dumps([{"file": f"klip_{n}.mp4", "mulai": n, "durasi": 20.5} for n in (1, 2)]))
+        (self.folder / ".posting").mkdir()
+        (self.folder / ".posting" / "antrean.json").write_text(json.dumps([
+            {"id": "x", "klip": "a@1+20.5", "kanal": "k", "status": "terkirim", "sesi": None}]))
+        web = TestClient(server.buat_aplikasi(self.folder, 8765), base_url=ALAMAT)
+        kirim = lambda **isi: web.post("/api/judul", json={"sumber": "a", **isi})
+        for isi, kode in (({"isian": {"klip_2.mp4": "x" * 51}}, 400), ({"isian": {"klip_2.mp4": " "}}, 400), ({}, 404),
+                          ({"buat": ["klip_9.mp4"]}, 404), ({"sumber": "b", "buat": ["klip_2.mp4"]}, 404),
+                          ({"buat": ["klip_1.mp4", "klip_2.mp4"]}, 409)):
+            self.assertEqual(kirim(**isi).status_code, kode, isi)
+        r = kirim(isian={"klip_1.mp4": "Judul  baru"}, setuju=True)
+        self.assertEqual((r.status_code, r.json()["jenis"]), (200, "judul"))
+        isi = json.loads((self.folder / ".kerja" / "pekerjaan.json").read_text(encoding="utf-8"))
+        self.assertEqual((isi["folder"], isi["isian"]), ("hasil_a", {"klip_1.mp4": "Judul baru"}))
+        while web.get("/api/proses").json()["jalan"]:
+            time.sleep(0.05)
 
     def test_unduh_klip(self):
         f = self.folder / "hasil_a"

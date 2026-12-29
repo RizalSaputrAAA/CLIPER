@@ -103,6 +103,7 @@ Server hanya bisa dibuka dari laptop ini, jadi belum memakai kode rahasia. Pemer
 | GET /api/proses | kemajuan | diubah: membaca `kemajuan.json` | F01 |
 | POST /api/proses | mulai proses dari `video` atau `tautan`, salah satu | diubah: tautan diunduh lalu langsung diproses | F01 |
 | POST /api/proses/batal | batalkan | ada | F01 |
+| POST /api/judul | ganti atau buat ulang judul klip | baru | F02 |
 | GET /api/hasil, /api/hasil/{nama} | klip dan naskah | diubah: tambah hook | F01, F04 |
 | GET /hasil/{nama}/{berkas} | putar atau unduh klip | diubah: tambah unduh | F04 |
 
@@ -126,6 +127,13 @@ Keputusan pengguna: klip ditinjau dan disetujui dulu, baru dikirim. Dimulai dari
 | DELETE /api/youtube/{kanal} | memutuskan akun |
 | POST /api/posting | mengirim klip yang disetujui |
 | POST /api/posting/{id}/ulang, DELETE /api/posting/{id} | mengulang, menghapus dari daftar |
+
+## Judul klip
+
+- Judul (tulisan di video) ditulis Gemini bersama pilihan momen, dalam satu permintaan. Aturannya di `momen.py`: 4 sampai 8 kata, maksimal 50 huruf, tidak terpotong, tidak kembar, dan angkanya harus disebut di klip.
+- Judul yang tidak memenuhi aturan diminta diperbaiki satu kali. Kalau tetap gagal, judul dikosongkan dan web menampilkan "Judul perlu diisi". Potongan ucapan tidak pernah dipakai sebagai judul.
+- Setiap klip punya `dasar_N.mp4`, yaitu klip tanpa judul. `judul.py` memakainya untuk mengganti judul tanpa video asli. Klip lama yang belum punya dasar memerlukan video aslinya sekali.
+- `POST /api/judul` menerima judul dari pengguna atau meminta judul baru. Klip yang ada di antrean posting ditolak kecuali pengguna menyetujui.
 
 ## Kuota
 

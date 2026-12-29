@@ -11,7 +11,7 @@ Unduh klip,klip,must,yes,yes,
 Edit caption,klip,must,yes,yes,Tersimpan di browser
 Data sama di HP dan laptop,data,should,yes,no,Perlu database
 Editor potongan per kata,editor,must,yes,no,
-Tulisan hook,proses,must,yes,partial,"Tampil di video; belum bisa diubah, menunggu editor"
+Tulisan hook,proses,must,yes,yes,Ditulis Gemini; bisa diubah atau dibuat ulang dari web
 Pilih momen dengan LLM,proses,must,yes,yes,Gemini; model kedua dipakai bila yang pertama penuh
 Bingkai mengikuti wajah,proses,must,yes,yes,"MediaPipe, 3 frame per detik"
 Jadwalkan klip,posting,must,yes,partial,YouTube otomatis; akun lain masih catatan
