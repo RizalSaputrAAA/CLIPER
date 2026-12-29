@@ -263,31 +263,35 @@ function halamanKlip() {
 const tanggal = (w) => new Date(w).toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const belumTerjadwal = () => S.klip.filter((k) => k.status === "setuju" && !S.jadwal.some((j) => j.klipId === k.id));
 
+function kartuAkun(a) {
+  const putus = a.terhubung && a.niche !== "Terhubung";
+  const [gambarIkon, status, warna] = !a.terhubung ? ["schedule", "Diunggah sendiri", "bg-surface-high text-on-surface"]
+    : putus ? ["error", a.niche, "border border-current text-error"] : ["check_circle", "Terhubung", "bg-white text-[#141923]"];
+  const hapus = a.terhubung ? `<button type="button" data-aksi="putuskan" data-id="${esc(a.id)}" class="tombol teks" aria-label="Putuskan akun ${esc(a.nama)}">Putuskan</button>`
+    : S.jadwal.some((j) => j.akunId === a.id) ? "" : `<button type="button" data-aksi="hapus-akun" data-id="${esc(a.id)}" class="tombol teks" aria-label="Hapus akun ${esc(a.nama)}">Hapus</button>`;
+  return `<li class="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
+      <div class="min-w-0 break-words"><p class="font-semibold">${esc(a.nama)}</p><p class="text-sm text-on-surface-variant">${esc(a.platform)}${a.terhubung ? "" : `, ${esc(a.niche)}`}</p></div>
+      <div class="flex flex-wrap items-center gap-2"><span class="label-status ${warna}">${ikon(gambarIkon)}${esc(status)}</span>${hapus}</div>
+    </li>`;
+}
+
+// Tujuh kolom di laptop, tujuh baris di HP, jadi tidak perlu digeser ke samping.
 function kalender() {
   const hari = Array.from({ length: 7 }, (_, n) => hariKe(n, 0).slice(0, 10));
-  const kepala = hari.map((h, n) => {
+  return `<ol aria-label="Jadwal tujuh hari" class="putih grid rounded-[28px] p-3 max-lg:divide-y max-lg:divide-outline-variant lg:min-h-80 lg:grid-cols-7 lg:divide-x lg:divide-outline-variant">${hari.map((h, n) => {
     const d = new Date(`${h}T00:00`);
-    return `<th scope="col" class="py-3 text-center text-xs font-medium text-on-surface-variant" ${n ? "" : `aria-current="date"`}>${d.toLocaleDateString("id-ID", { weekday: "short" })}
-      <span class="mx-auto mt-1 grid size-10 place-items-center rounded-full text-[22px] font-normal ${n ? "text-on-surface" : "bg-primary text-on-primary"}">${d.getDate()}</span></th>`;
-  }).join("");
-  const baris = S.akun.map((a) => `
-    <tr class="border-t border-outline-variant align-top">
-      <th scope="row" class="h-28 p-4 text-left font-normal"><span class="block font-medium">${esc(a.nama)}</span><span class="block text-sm text-on-surface-variant">${esc(a.platform)}</span><span class="block text-sm text-on-surface-variant">${esc(a.niche)}</span>
-        ${a.terhubung ? `<button type="button" data-aksi="putuskan" data-id="${esc(a.id)}" class="tombol teks -ml-3" aria-label="Putuskan akun ${esc(a.nama)}">Putuskan</button>` : S.jadwal.some((j) => j.akunId === a.id) ? "" : `<button type="button" data-aksi="hapus-akun" data-id="${esc(a.id)}" class="tombol teks -ml-3" aria-label="Hapus akun ${esc(a.nama)}">Hapus</button>`}</th>
-      ${hari.map((h) => `<td class="border-l border-outline-variant p-1">${S.jadwal
-        .filter((j) => j.akunId === a.id && j.waktu.slice(0, 10) === h)
-        .sort((x, y) => x.waktu.localeCompare(y.waktu))
-        .map((j) => {
-          const tayang = j.status === "diposting";
-          return `<button type="button" data-aksi="lihat" data-id="${esc(j.klipId)}" class="lapis mb-1 block min-h-12 w-full rounded-lg p-2 text-left text-sm leading-5 ${tayang ? "bg-tertiary-container text-on-tertiary-container" : "bg-secondary-container"}">
-            <span class="block font-medium">${j.waktu.slice(11).replace(":", ".")}${tayang ? " tayang" : ""}</span><span class="line-clamp-3">${esc(cariKlip(j.klipId)?.judul ?? j.judul)}</span></button>`;
-        }).join("")}</td>`).join("")}
-    </tr>`).join("");
-  return `<div class="mt-6 overflow-x-auto rounded-2xl bg-surface-low" tabindex="0" role="region" aria-label="Jadwal tujuh hari per akun">
-    <table class="w-full min-w-[64rem] table-fixed border-collapse">
-      <thead><tr><th scope="col" class="w-52 p-4 text-left align-bottom text-xs font-medium text-on-surface-variant">Akun</th>${kepala}</tr></thead>
-      <tbody>${baris}</tbody>
-    </table></div>`;
+    const isi = S.jadwal.filter((j) => j.waktu.slice(0, 10) === h).sort((x, y) => x.waktu.localeCompare(y.waktu)).map((j) => {
+      const warna = j.kirim === "gagal" ? "border border-error text-error" : j.status === "diposting" ? "bg-tertiary-container text-on-tertiary-container" : "bg-primary text-on-primary";
+      return `<button type="button" data-aksi="lihat" data-id="${esc(j.klipId)}" class="lapis block min-h-12 w-full min-w-0 rounded-2xl px-3 py-2.5 text-left text-sm leading-5 ${warna}">
+          <span class="block font-semibold tabular-nums">${j.waktu.slice(11).replace(":", ".")}${j.kirim === "gagal" ? " gagal dikirim" : j.status === "diposting" ? " tayang" : ""}</span>
+          <span class="block break-words">${esc(cariKlip(j.klipId)?.judul || j.judul || PERLU_DIISI)}</span>
+          <span class="mt-1 block text-xs break-words">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}</span></button>`;
+    }).join("");
+    return `<li class="flex min-w-0 gap-4 px-2 py-3 lg:flex-col lg:gap-3" ${n ? "" : `aria-current="date"`}>
+        <p class="w-16 shrink-0 lg:w-auto"><span class="block text-xs font-medium text-on-surface-variant">${n ? d.toLocaleDateString("id-ID", { weekday: "long" }) : "Hari ini"}</span><span class="text-3xl font-light tabular-nums">${d.getDate()}</span></p>
+        <div class="grid min-w-0 flex-1 content-start gap-2">${isi || `<span class="text-sm text-on-surface-variant max-lg:self-center lg:sr-only">Kosong</span>`}</div>
+      </li>`;
+  }).join("")}</ol>`;
 }
 
 function barisKirim(j) {
@@ -297,7 +301,7 @@ function barisKirim(j) {
     : j.kirim === "mengirim" ? `mengunggah ${j.persen}%`
     : j.status === "diposting" ? "sudah tayang" : `sudah di YouTube, tayang ${tanggal(j.waktu)}`;
   const hapus = (teks) => `<button type="button" data-aksi="hapus-kiriman" data-id="${esc(j.id)}" class="tombol teks">${teks}</button>`;
-  return `<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-low px-4 py-3">
+  return `<li class="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
       <span class="${gagal ? "text-error" : "text-on-surface-variant"}">${ikon(gagal ? "error" : j.status === "diposting" ? "check_circle" : "schedule")}</span>
       <span class="min-w-0 flex-1 basis-60 break-words"><span class="block">${esc(j.judul)}</span><span class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}, ${keadaan}</span></span>
       <span class="flex flex-wrap gap-1">${j.kirim === "terkirim"
@@ -314,48 +318,60 @@ function halamanJadwal() {
   const bulan = (n) => new Date(hariKe(n, 0)).toLocaleDateString("id-ID", { day: "numeric", month: "long" });
   const isi = antre.map((j) => {
     const lewat = j.waktu < kini;
-    return `<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-low px-4 py-3">
+    return `<li class="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
       <span class="${lewat ? "text-error" : "text-on-surface-variant"}">${ikon(lewat ? "error" : "schedule")}</span>
       <span class="min-w-0 flex-1 basis-60"><span class="block">${esc(cariKlip(j.klipId)?.judul || PERLU_DIISI)}</span><span class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama)}, ${tanggal(j.waktu)}${lewat ? `. <span class="font-medium text-error">Waktunya sudah lewat</span>` : ""}</span></span>
       <span class="flex flex-wrap gap-1"><button type="button" data-aksi="batal" data-id="${esc(j.id)}" class="tombol teks">Batalkan</button>
       <button type="button" data-aksi="diposting" data-id="${esc(j.id)}" class="tombol tonal">${ikon("check")}Tandai sudah tayang</button></span>
     </li>`;
   }).join("");
-  return `<div class="px-4 py-6 lg:px-10">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-[28px] leading-9">${bulan(0)} sampai ${bulan(6)}</h1>
+  const bagian = (judul, keterangan, daftar) => `<section class="panel px-5 py-5"><h2 class="text-xl font-light">${judul}</h2>
+    <p class="mt-1 text-sm leading-6 text-on-surface-variant">${keterangan}</p>${daftar}</section>`;
+  return `<div class="grid gap-4 px-4 pb-6 lg:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <h1 class="text-2xl leading-tight font-light lg:text-[34px]">${bulan(0)} sampai ${bulan(6)}</h1>
       <div class="flex flex-wrap gap-2">
-        ${pakaiServer ? `<button type="button" id="hubungkan" data-aksi="hubungkan" class="tombol tonal">${ikon("person_add")}Hubungkan YouTube</button>` : ""}
-        <button type="button" id="tambah-akun" data-aksi="buka-akun" class="tombol tonal">${ikon("person_add")}Tambah akun</button>
-        ${sisa && S.akun.length ? `<button type="button" id="bagi" data-aksi="bagi" class="tombol penuh">${ikon("shuffle")}Bagikan ${sisa} klip ke akun</button>` : ""}
+        ${pakaiServer ? `<button type="button" id="hubungkan" data-aksi="hubungkan" class="tombol teks">${ikon("person_add")}Hubungkan YouTube</button>` : ""}
+        <button type="button" id="tambah-akun" data-aksi="buka-akun" class="tombol teks">${ikon("person_add")}Tambah akun</button>
+        ${sisa && S.akun.length ? `<button type="button" id="bagi" data-aksi="bagi" class="tombol bg-white text-[#141923]">${ikon("shuffle")}Bagikan ${sisa} klip ke akun</button>` : ""}
       </div>
     </div>
-    ${S.akun.length ? kalender() : `<p class="mt-6">Belum ada akun. Tambah akun pertama untuk mulai menjadwalkan.</p>`}
-    ${otomatis.length ? `<h2 class="mt-8 text-[22px]">Dikirim otomatis</h2>
-    <p class="mt-1 mb-4 text-sm text-on-surface-variant">Biarkan Cliper terbuka sampai unggahan selesai. Setelah itu YouTube yang menayangkannya, jadi laptop boleh mati.</p>
-    <ul class="grid gap-2">${otomatis.map(barisKirim).join("")}</ul>` : ""}
-    <h2 class="mt-8 text-[22px]">Perlu diunggah sendiri</h2>
-    <p class="mt-1 mb-4 text-sm text-on-surface-variant">Untuk akun yang belum terhubung. Unggah klipnya, lalu tandai di sini.</p>
-    ${isi ? `<ul class="grid gap-2">${isi}</ul>` : `<p>Tidak ada antrean. <a class="font-medium text-primary underline" href="#klip">Tinjau klip</a> lalu jadwalkan.</p>`}
+    ${S.akun.length ? `<ul aria-label="Akun" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">${S.akun.map(kartuAkun).join("")}</ul>` : `<p class="panel px-5 py-4">Belum ada akun. Hubungkan YouTube atau tambah akun untuk mulai menjadwalkan.</p>`}
+    ${kalender()}
+    <div class="grid items-start gap-4 ${otomatis.length ? "xl:grid-cols-2" : ""}">
+      ${otomatis.length ? bagian("Dikirim otomatis", "Biarkan Cliper terbuka sampai unggahan selesai. Setelah itu YouTube yang menayangkannya, jadi laptop boleh mati.", `<ul class="mt-2 divide-y divide-outline-variant">${otomatis.map(barisKirim).join("")}</ul>`) : ""}
+      ${bagian("Perlu diunggah sendiri", "Untuk akun yang belum terhubung. Unggah klipnya, lalu tandai di sini.", isi ? `<ul class="mt-2 divide-y divide-outline-variant">${isi}</ul>` : `<p class="mt-4">Tidak ada antrean. <a class="font-semibold underline" href="#klip">Tinjau klip</a> lalu jadwalkan.</p>`)}
+    </div>
   </div>`;
 }
 
 function halamanHasil() {
   const pos = S.jadwal.filter((j) => j.status === "diposting").sort((a, b) => (b.views ?? -1) - (a.views ?? -1));
-  if (!pos.length) return kosong("Belum ada hasil", "Tandai klip sebagai sudah tayang di halaman Jadwal, lalu isi jumlah views di sini.");
-  const puncak = Math.max(1, ...pos.map((j) => j.views || 0));
-  return `<div class="px-4 py-6 lg:px-10">
-    <h1 class="text-[28px] leading-9">${angka(pos.reduce((n, j) => n + (j.views || 0), 0))} views dari ${pos.length} postingan</h1>
-    <p class="mt-1 text-sm text-on-surface-variant">Isi angkanya sendiri sampai akun tersambung.</p>
-    <ul class="mt-6 divide-y divide-outline-variant rounded-2xl bg-surface-low px-4" style="--latar: var(--color-surface-low)">${pos.map((j) => `
-      <li class="grid items-center gap-x-8 gap-y-3 py-5 md:grid-cols-[1fr_1fr_9rem]">
-        <div class="min-w-0"><p>${esc(cariKlip(j.klipId)?.judul ?? j.judul)}</p><p class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama)}, ${esc(cariAkun(j.akunId)?.platform)}</p></div>
-        <div class="h-3 rounded-full bg-surface-high" aria-hidden="true"><div class="h-full rounded-full bg-primary" style="width:${(j.views || 0) / puncak * 100}%"></div></div>
-        <label class="kolom"><span class="nama">Views</span><input type="number" min="0" step="1" data-views="${esc(j.id)}" id="views-${esc(j.id)}" value="${j.views ?? ""}" class="isian tabular-nums"></label>
-      </li>`).join("")}</ul></div>`;
+  if (!pos.length) return kosong("Belum ada hasil", `Klip yang sudah tayang akan muncul di sini, lengkap dengan jumlah views yang kamu isi. Mulai dari <a class="font-semibold text-on-surface underline" href="#jadwal">halaman Jadwal</a>.`);
+  const terisi = pos.filter((j) => j.views != null);
+  const total = terisi.reduce((n, j) => n + j.views, 0);
+  const puncak = Math.max(1, ...terisi.map((j) => j.views));
+  const angkaBesar = (nilai, label) => `<li class="panel px-5 py-5"><p class="text-5xl font-extralight tabular-nums">${nilai}</p><p class="mt-2 text-sm text-on-surface-variant">${label}</p></li>`;
+  return `<div class="grid gap-4 px-4 pb-6 lg:px-8">
+    <h1 class="text-2xl leading-tight font-light lg:text-[34px]">Hasil postingan</h1>
+    <ul class="grid gap-4 sm:grid-cols-3">
+      ${angkaBesar(terisi.length ? angka(total) : "-", terisi.length ? "views tercatat" : "views belum diisi")}
+      ${angkaBesar(pos.length, "postingan tayang")}
+      ${angkaBesar(new Set(pos.map((j) => j.akunId)).size, "akun dipakai")}
+    </ul>
+    <section class="putih rounded-[28px] px-5 py-5 lg:px-7">
+      <h2 class="text-xl font-light">Views setiap postingan</h2>
+      <p class="mt-1 text-sm text-on-surface-variant">Lihat angkanya di platformnya, lalu isi di sini.</p>
+      <ul class="mt-3 divide-y divide-outline-variant">${pos.map((j) => `
+        <li class="grid items-center gap-x-8 gap-y-3 py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]">
+          <div class="min-w-0 break-words"><p class="font-semibold">${esc(cariKlip(j.klipId)?.judul || j.judul || PERLU_DIISI)}</p><p class="text-sm text-on-surface-variant">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}, tayang ${singkat(j.waktu)}</p></div>
+          <div class="bar" aria-hidden="true"><div style="width:${(j.views || 0) / puncak * 100}%"></div></div>
+          <label class="kolom"><span class="nama">Views</span><input type="number" min="0" step="1" inputmode="numeric" data-views="${esc(j.id)}" id="views-${esc(j.id)}" value="${j.views ?? ""}" placeholder="Isi" class="isian tabular-nums"></label>
+        </li>`).join("")}</ul>
+    </section></div>`;
 }
 
-const kosong = (judul, arahan) => `<div class="px-4 py-6 lg:px-10"><h1 class="text-[28px] leading-9">${judul}</h1><p class="mt-2 max-w-prose">${arahan}</p></div>`;
+const kosong = (judul, arahan) => `<div class="px-4 pb-6 lg:px-8"><div class="putih rounded-[28px] px-6 py-12 lg:px-10 lg:py-16"><h1 class="text-2xl leading-tight font-light lg:text-[34px]">${judul}</h1><p class="mt-3 max-w-prose leading-7 text-on-surface-variant">${arahan}</p></div></div>`;
 
 let kuota = null; // null selama belum dimuat
 
@@ -365,35 +381,39 @@ const jumlahKuota = (q, n) => q.satuan === "detik" ? `${angka(Math.round(n / 60)
 function barisKuota(q) {
   const persen = q.habis ? 100 : q.batas ? Math.min(100, q.terpakai / q.batas * 100) : 0;
   const gawat = q.habis || persen >= 80;
-  const ringkasan = q.habis ? "Habis" : q.batas ? `Sisa ${jumlahKuota(q, Math.max(0, q.batas - q.terpakai))}` : "Batas belum diisi";
+  const satuan = q.satuan === "detik" ? "menit" : "permintaan";
+  const hitung = (n) => angka(q.satuan === "detik" ? Math.round(n / 60) : n);
+  const sisa = q.habis ? 0 : q.batas ? Math.max(0, q.batas - q.terpakai) : null;
   const rincian = [
-    q.batas ? `Terpakai ${jumlahKuota(q, q.terpakai)} dari ${jumlahKuota(q, q.batas)}` : `Terpakai ${jumlahKuota(q, q.terpakai)} hari ini`,
+    q.batas ? `Terpakai ${jumlahKuota(q, q.terpakai)} dari ${jumlahKuota(q, q.batas)}` : "Batasnya belum diisi",
     q.habis ? `bisa dipakai lagi ${pukul(q.habis)}`
       : q.pulih ? `${q.layanan === "Groq" ? "mulai pulih" : "kembali penuh"} ${pukul(q.pulih)}` : "",
   ].filter(Boolean).join(", ");
-  return `<li class="py-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-4"><span class="font-medium">${esc(q.nama)}</span><span class="${gawat ? "font-medium text-error" : ""}">${ringkasan}</span></div>
-      <div class="mt-3 h-3 overflow-hidden rounded-full bg-surface-high" role="meter" aria-label="${esc(`${q.layanan} ${q.nama}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(persen)}" aria-valuetext="${esc(ringkasan)}"><div class="h-full rounded-full ${gawat ? "bg-error" : "bg-primary"}" style="width:${persen}%"></div></div>
-      <p class="mt-2 text-sm text-on-surface-variant">${rincian}</p>
-      ${q.layanan === "Gemini" ? `<form data-form="batas" class="mt-4 flex flex-wrap items-center gap-2"><input type="hidden" name="model" value="${esc(q.kunci)}">
-        <label class="kolom w-56"><span class="nama">Batas per hari (RPD)</span><input name="batas" id="batas-${esc(q.kunci)}" type="number" min="1" max="1000000" step="1" required value="${q.batas ?? ""}" class="isian tabular-nums"></label>
-        <button class="tombol teks">Simpan</button></form>` : ""}
+  return `<li class="min-w-0 py-6">
+      <h3 class="text-sm font-medium break-words text-on-surface-variant">${esc(q.nama)}</h3>
+      <p class="mt-1 ${gawat ? "text-error" : ""}"><span class="text-6xl font-extralight tabular-nums">${hitung(sisa ?? q.terpakai)}</span> <span class="text-sm">${satuan} ${sisa === null ? "terpakai hari ini" : q.habis ? "tersisa, kuota habis" : "tersisa"}</span></p>
+      <div class="bar mt-4 ${gawat ? "gawat" : ""}" role="meter" aria-label="${esc(`${q.layanan} ${q.nama}`)}, terpakai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(persen)}"><div style="width:${persen}%"></div></div>
+      <p class="mt-3 text-sm leading-6 text-on-surface-variant">${rincian}</p>
+      ${q.layanan === "Gemini" ? `<form data-form="batas" class="mt-4 flex flex-wrap items-end gap-2"><input type="hidden" name="model" value="${esc(q.kunci)}">
+        <label class="kolom min-w-0 flex-1 basis-40"><span class="nama">Batas per hari (RPD)</span><input name="batas" id="batas-${esc(q.kunci)}" type="number" min="1" max="1000000" step="1" inputmode="numeric" required value="${q.batas ?? ""}" class="isian tabular-nums"></label>
+        <button class="tombol teks min-h-12">Simpan</button></form>` : ""}
     </li>`;
 }
 
 function halamanKuota() {
   if (!pakaiServer) return kosong("Kuota tidak tersedia", "Buka Cliper lewat jalankan.bat di laptop untuk melihat kuota.");
   if (!kuota) return kosong("Kuota", "Memuat...");
-  const bagian = (nama, keterangan) => `<h2 class="mt-8 text-[22px]">${nama}</h2>
-    <p class="mt-1 text-sm text-on-surface-variant">${keterangan}</p>
-    <ul class="mt-4 divide-y divide-outline-variant rounded-2xl bg-surface-low px-4" style="--latar: var(--color-surface-low)">${kuota.filter((q) => q.layanan === nama).map(barisKuota).join("")}</ul>`;
-  const tautan = (alamat, teks) => `<a class="font-medium text-primary underline" target="_blank" rel="noopener" href="${alamat}">${teks}</a>`;
-  return `<div class="px-4 py-6 lg:px-10"><div class="max-w-3xl">
-    <h1 class="text-[28px] leading-9">Kuota</h1>
-    <p class="mt-1 text-sm text-on-surface-variant">Perkiraan, dihitung dari permintaan yang dikirim Cliper. Pemakaian kunci yang sama di tempat lain tidak ikut terhitung.</p>
-    ${bagian("Groq", `Mengubah suara jadi teks. Angka resminya ada di ${tautan("https://console.groq.com/settings/limits", "akun Groq")}.`)}
-    ${bagian("Gemini", `Memilih momen dan menulis judul. Google tidak memberi tahu batasnya ke Cliper. Lihat angka RPD setiap model di ${tautan("https://aistudio.google.com/rate-limit", "AI Studio")}, lalu isi di sini.`)}
-  </div></div>`;
+  const bagian = (nama, keterangan, gaya) => `<section class="${gaya} min-w-0 rounded-[28px] px-5 pt-6 pb-1 lg:px-7"><h2 class="text-xl font-light">${nama}</h2>
+    <p class="mt-1 text-sm leading-6 text-on-surface-variant">${keterangan}</p>
+    <ul class="mt-2 divide-y divide-outline-variant">${kuota.filter((q) => q.layanan === nama).map(barisKuota).join("")}</ul></section>`;
+  const tautan = (alamat, teks) => `<a class="font-semibold text-on-surface underline" target="_blank" rel="noopener" href="${alamat}">${teks}</a>`;
+  return `<div class="grid gap-4 px-4 pb-6 lg:px-8">
+    <div><h1 class="text-2xl leading-tight font-light lg:text-[34px]">Kuota</h1>
+    <p class="mt-2 max-w-prose text-sm leading-6 text-on-surface-variant">Perkiraan, dihitung dari permintaan yang dikirim Cliper. Pemakaian kunci yang sama di tempat lain tidak ikut terhitung.</p></div>
+    <div class="grid items-start gap-4 lg:grid-cols-2">
+      ${bagian("Groq", `Mengubah suara jadi teks. Angka resminya ada di ${tautan("https://console.groq.com/settings/limits", "akun Groq")}.`, "putih")}
+      ${bagian("Gemini", `Memilih momen dan menulis judul. Google tidak memberi tahu batasnya ke Cliper. Lihat angka RPD setiap model di ${tautan("https://aistudio.google.com/rate-limit", "AI Studio")}, lalu isi di sini.`, "panel")}
+    </div></div>`;
 }
 
 async function muatKuota() {
@@ -781,10 +801,21 @@ async function mulaiProses(f) {
       video: f.video || "", tautan: f.tautan || "", jumlah: Number(f.jumlah), bahasa: f.bahasa, mode: f.mode,
     });
     simpanIsian();
+    dariTautan = Boolean(f.tautan);
     $("#dialog-proses").close();
     tampilProses(status);
     pantauProses();
   } catch (e) { galatProses(e.message); }
+}
+
+let dariTautan = false; // tahap unduh hanya ditampilkan bila memang ada
+function langkahProses(p) {
+  if (p.tahap === "unduh") dariTautan = true;
+  const langkah = p.jenis === "judul" ? [["Membuat judul", ["mulai", "judul"]], ["Menulis di video", ["tulis", "selesai"]]] : [
+    ...(dariTautan ? [["Mengunduh video", ["unduh"]]] : []),
+    ["Membuat transkrip", ["model", "audio", "teks"]], ["Memilih momen", ["momen", "judul"]], ["Membuat klip", ["wajah", "potong", "selesai"]]];
+  const kini = langkah.findIndex(([, tahap]) => tahap.includes(p.tahap));
+  return langkah.map(([nama], n) => `<li class="label-status ${n === kini ? "bg-white text-[#141923]" : n < kini ? "bg-surface-high text-on-surface" : "border border-outline-variant text-on-surface-variant"}" ${n === kini ? `aria-current="step"` : ""}>${n < kini ? ikon("check") : ""}${nama}${n < kini ? `<span class="sr-only"> selesai</span>` : ""}</li>`).join("");
 }
 
 function tampilProses(p) {
@@ -792,7 +823,8 @@ function tampilProses(p) {
   $("#buka").disabled = p.jalan;
   lepasPemutar(p.jalan && p.jenis === "judul");
   const batang = $("#proses-batang");
-  batang.hidden = !p.jalan;
+  batang.hidden = $("#proses-tahap").hidden = !p.jalan;
+  if (p.jalan) $("#proses-tahap").innerHTML = langkahProses(p);
   const tombol = $("#proses-tombol");
   tombol.textContent = p.jalan ? "Batalkan" : p.gagal ? "Perbaiki dan coba lagi" : "Tutup";
   tombol.onclick = p.jalan
@@ -816,7 +848,7 @@ function tampilProses(p) {
     potong: klip,
     selesai: "Menyimpan hasil",
   }[p.tahap] || "Memproses";
-  $("#proses-teks").textContent = `${tahap}${p.pesan ? `. ${p.pesan}` : ""}${p.nama ? ` (${p.nama})` : ""}`;
+  $("#proses-teks").textContent = `${tahap}${p.pesan ? `. ${p.pesan}` : ""}${p.nama ? `. ${namaTampil(p.nama)}` : ""}`;
   if (["unduh", "teks"].includes(p.tahap)) batang.value = p.persen;
   else if (["wajah", "potong", "tulis"].includes(p.tahap)) batang.value = p.selesai / p.jumlah * 100;
   else batang.removeAttribute("value");
