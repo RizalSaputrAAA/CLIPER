@@ -1,7 +1,3 @@
-"""
-Program pemroses video Cliper. Tidak mengenal web sama sekali: masukannya
-pekerjaan.json, kemajuannya kemajuan.json, dan hasilnya folder hasil_<video>.
-"""
 import json
 import os
 import subprocess
