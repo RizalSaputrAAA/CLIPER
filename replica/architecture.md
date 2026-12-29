@@ -72,7 +72,7 @@ Untuk pindah ke GPU nanti, yang diganti hanya cara `server.py` menjalankan progr
 - Yang dikirim: kalimat bernomor beserta waktunya. Yang diminta: JSON berisi nomor kalimat awal dan akhir, judul, hook, dan alasan.
 - Gemini memilih nomor kalimat, bukan menulis waktu sendiri, supaya potongan selalu jatuh di batas kalimat.
 - Jawaban diperiksa: nomor ada, durasi sesuai, tidak bertumpuk. Kekurangannya diisi aturan lama.
-- Model awal `gemini-3.8-flash`, lalu `gemini-3.5-flash-lite` bila penuh. Bisa diganti lewat pengaturan. Satu video umumnya satu permintaan.
+- Model awal `gemini-3.8-flash`, lalu `gemini-3.5-flash-lite` bila penuh. Keduanya dicoba bergantian selama sekitar 5 menit sebelum memakai aturan lama. Bisa diganti lewat pengaturan. Satu video umumnya satu permintaan.
 - Bila kunci kosong, kuota habis, atau jawaban rusak, dipakai aturan lama dan web memberi tahu.
 
 ### 3. Wajah

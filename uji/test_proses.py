@@ -169,7 +169,8 @@ class UjiMomen(unittest.TestCase):
             {"text": json.dumps({"klip": [{**dasar, "awal": a, "akhir": b} for a, b in klip]})}]}}]}
         k = Kemajuan()
         with Tiruan(jawaban or (200, isi, {})) as t, mock.patch.dict(os.environ, {"GEMINI_API_KEY": "kunci-uji"}), \
-                mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), mock.patch.object(momen.time, "sleep"):
+                mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), mock.patch.object(momen.time, "sleep"), \
+                mock.patch.object(momen, "TUNGGU_MAKS", 0.2):
             return momen.pilih(self.kata, jumlah, 20, 45, k), k.isi["catatan"], t
 
     def test_pilihan_gemini_dipakai(self):
@@ -191,13 +192,29 @@ class UjiMomen(unittest.TestCase):
         self.assertEqual(sum(h["judul"] == "Judul" for h in hasil), 1)
         self.assertLessEqual(hasil[0]["kata"][-1]["akhir"], hasil[1]["kata"][0]["awal"])
 
-    def test_model_penuh_dialihkan(self):
+    def tanya(self, *jawaban):
+        k = Kemajuan()
+        with Tiruan(*jawaban) as t, mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), \
+                mock.patch.object(momen.time, "sleep"), mock.patch.dict(os.environ, {"GEMINI_MODEL": ""}):
+            try:
+                return momen.tanya_gemini(momen.susun_kalimat(self.kata), 2, 20, 45, "k", k), t, k
+            except momen.GeminiGagal as salah:
+                return salah, t, k
+
+    def test_ditunggu_sampai_tidak_penuh(self):
         isi = {"candidates": [{"content": {"parts": [{"text": json.dumps({"klip": []})}]}}]}
-        with Tiruan((503, {}, {}), (503, {}, {}), (200, isi, {})) as t, \
-                mock.patch.object(momen, "ALAMAT", t.alamat + "{model}"), mock.patch.object(momen.time, "sleep"), \
-                mock.patch.dict(os.environ, {"GEMINI_MODEL": ""}):
-            self.assertEqual(momen.tanya_gemini(momen.susun_kalimat(self.kata), 2, 20, 45, "k"), [])
-        self.assertEqual(len(t.masuk), 3)
+        hasil, t, k = self.tanya(*[(503, {}, {})] * 7, (200, isi, {}))
+        self.assertEqual((hasil, len(t.masuk), k.isi["pesan"]), ([], 8, ""))
+
+    def test_kuota_harian_tidak_ditunggu(self):
+        hasil, t, _ = self.tanya((429, {"error": {"quotaId": "RequestsPerDayPerProject"}}, {}))
+        self.assertIn("Kuota", str(hasil))
+        self.assertEqual(len(t.masuk), 2)
+
+    def test_kunci_salah_langsung_berhenti(self):
+        hasil, t, _ = self.tanya((403, {}, {}))
+        self.assertIn("GEMINI_API_KEY", str(hasil))
+        self.assertEqual(len(t.masuk), 1)
 
     def test_gagal_kembali_ke_aturan(self):
         for jawaban, teks in (((429, {}, {}), "Kuota"), ((403, {}, {}), "GEMINI_API_KEY"),

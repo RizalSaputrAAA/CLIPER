@@ -10,6 +10,7 @@ from .transkrip import bersih
 ALAMAT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 # Model kedua dipakai bila yang pertama penuh atau kuotanya habis.
 MODEL = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+TUNGGU_MAKS = 300  # detik, selama Gemini penuh
 
 PERINTAH = """Kamu editor video pendek. Dari transkrip bernomor, pilih bagian terbaik untuk TikTok, Reels, dan Shorts.
 
@@ -51,7 +52,7 @@ def pilih(kata, jumlah, minimal, maksimal, kemajuan):
         kemajuan.catat("GEMINI_API_KEY masih kosong, jadi momen dipilih dengan aturan sederhana.")
     else:
         try:
-            dipilih = periksa(tanya_gemini(kalimat, jumlah, minimal, maksimal, kunci),
+            dipilih = periksa(tanya_gemini(kalimat, jumlah, minimal, maksimal, kunci, kemajuan),
                               kalimat, jumlah, minimal, maksimal)
         except GeminiGagal as salah:
             kemajuan.catat(f"{salah} Momen dipilih dengan aturan sederhana.")
@@ -71,10 +72,14 @@ class GeminiGagal(Exception):
 
 
 class GeminiSibuk(GeminiGagal):
-    """Layak dicoba lagi atau dialihkan ke model lain."""
+    """Sementara, layak dicoba lagi."""
 
 
-def tanya_gemini(kalimat, jumlah, minimal, maksimal, kunci):
+class ModelTidakBisa(GeminiGagal):
+    """Percuma diulang dengan model yang sama, tetapi model lain mungkin bisa."""
+
+
+def tanya_gemini(kalimat, jumlah, minimal, maksimal, kunci, kemajuan):
     # Yang ditulis lama kalimat, bukan waktunya, supaya model tidak menjawab detik sebagai nomor.
     batas = [k[0]["awal"] for k in kalimat[1:]] + [kalimat[-1][-1]["akhir"]]
     transkrip = "\n".join(f"{n} | {b - k[0]['awal']:.1f} | {' '.join(x['teks'] for x in k)}"
@@ -86,25 +91,33 @@ def tanya_gemini(kalimat, jumlah, minimal, maksimal, kunci):
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": BENTUK},
     }
     pilihan = os.environ.get("GEMINI_MODEL", "").strip()
-    salah = None
-    for model in (pilihan,) if pilihan else MODEL:
-        for _ in range(2):
-            mulai = time.monotonic()
+    model = [pilihan] if pilihan else list(MODEL)
+    batas_waktu = time.monotonic() + TUNGGU_MAKS
+    jeda = 5
+    while True:
+        for m in list(model):
             try:
-                return kirim(model, isi, kunci)
+                klip = kirim(m, isi, kunci)
+                kemajuan.lapor(pesan="")
+                return klip
             except GeminiSibuk as s:
                 salah = s
-            # Model yang sudah lama ditunggu tidak dicoba lagi, langsung pindah ke model berikutnya.
-            if time.monotonic() - mulai > 30:
-                break
-            time.sleep(5)
-    raise salah
+            except ModelTidakBisa as s:
+                salah = s
+                model.remove(m)
+        sisa = batas_waktu - time.monotonic()
+        if not model or sisa <= 0:
+            kemajuan.lapor(pesan="")
+            raise salah
+        kemajuan.lapor(pesan="Gemini sedang penuh, dicoba lagi otomatis selama sekitar 5 menit")
+        time.sleep(min(jeda, sisa))
+        jeda = min(jeda * 2, 30)
 
 
 def kirim(model, isi, kunci):
     try:
         r = requests.post(ALAMAT.format(model=model), headers={"x-goog-api-key": kunci},
-                          json=isi, timeout=(15, 90))
+                          json=isi, timeout=(15, 75))
     except requests.RequestException:
         raise GeminiSibuk("Gemini tidak bisa dihubungi.")
     if r.status_code == 200:
@@ -112,12 +125,13 @@ def kirim(model, isi, kunci):
             bagian = r.json()["candidates"][0]["content"]["parts"]
             return json.loads("".join(b.get("text", "") for b in bagian if not b.get("thought")))["klip"]
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise GeminiSibuk("Jawaban Gemini tidak bisa dibaca.")
+            raise ModelTidakBisa("Jawaban Gemini tidak bisa dibaca.")
     print(f"Gemini {model}: {r.status_code}", flush=True)
     if r.status_code == 429:
-        raise GeminiSibuk("Kuota Gemini habis.")
+        # Kuota per menit pulih sendiri, kuota harian tidak ada gunanya ditunggu.
+        raise (ModelTidakBisa if "PerDay" in r.text else GeminiSibuk)("Kuota Gemini habis.")
     if r.status_code == 404:
-        raise GeminiSibuk(f"Model {model} tidak tersedia di Gemini.")
+        raise ModelTidakBisa(f"Model {model} tidak tersedia di Gemini.")
     if r.status_code in (400, 401, 403):
         raise GeminiGagal(f"Gemini menolak permintaan ({r.status_code}). Periksa GEMINI_API_KEY di file .env.")
     raise GeminiSibuk("Gemini sedang penuh.")
