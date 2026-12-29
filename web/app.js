@@ -63,17 +63,20 @@ const ikon = (nama) => `<span class="ikon" aria-hidden="true">${nama}</span>`;
 const singkat = (w) => new Date(w).toLocaleString("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const terjadwal = (k) => S.jadwal.some((j) => j.klipId === k.id && j.status === "antre");
 
+// Nomor video YouTube di ujung nama file berguna untuk program, bukan untuk dibaca.
+const namaTampil = (nama) => nama.replace(/ \[[\w-]{11}\](?= \(\d+\)$|$)/, "");
+
 function labelStatus(k) {
   const j = S.jadwal.filter((x) => x.klipId === k.id);
-  if (j.some((x) => x.kirim === "gagal")) return `<span class="label-status ml-auto border border-current">${ikon("error")}Gagal dikirim</span>`;
+  if (j.some((x) => x.kirim === "gagal")) return `<span class="label-status border border-current">${ikon("error")}Gagal dikirim</span>`;
   const tayang = j.filter((x) => x.status === "diposting").length;
   const antre = j.filter((x) => x.status === "antre").sort((a, b) => a.waktu.localeCompare(b.waktu));
   const [gambarIkon, teks, warna] = antre.length ? ["schedule", singkat(antre[0].waktu), "bg-secondary-container text-on-surface"]
     : tayang ? ["check_circle", `Tayang di ${tayang} akun`, "bg-tertiary-container text-on-tertiary-container"]
     : k.status === "setuju" ? ["check", namaStatus.setuju, "bg-surface-high text-on-surface"]
     : k.status === "tolak" ? ["close", namaStatus.tolak, "border border-current"]
-    : ["visibility", namaStatus.baru, "border border-current"];
-  return `<span class="label-status ml-auto ${warna}">${ikon(gambarIkon)}${teks}</span>`;
+    : ["visibility", namaStatus.baru, "bg-surface-high text-on-surface"];
+  return `<span class="label-status ${warna}">${ikon(gambarIkon)}${teks}</span>`;
 }
 
 // Halaman klip
@@ -86,17 +89,17 @@ const SARINGAN = {
   terjadwal: ["Terjadwal", terjadwal],
 };
 
-const paragraf = (p) => `<p class="px-4 leading-7 break-words text-on-surface-variant sm:px-5"><span class="mr-3 text-sm font-medium tabular-nums">${jam(p.awal)}</span>${esc(p.teks)}</p>`;
+const paragraf = (p) => `<p class="px-4 leading-7 break-words text-on-surface-variant"><span class="mr-3 text-sm font-medium text-on-surface tabular-nums">${jam(p.awal)}</span>${esc(p.teks)}</p>`;
 
-function kartu(k) {
-  const aktif = k.id === klipAktif;
-  const tanpaJudul = pakaiServer && k.hook === "" ? `<span class="label-status border border-current text-error">${ikon("error")}${PERLU_DIISI}</span>` : "";
-  return `<button type="button" id="tanda-${esc(k.id)}" data-aksi="pilih" data-id="${esc(k.id)}" aria-pressed="${aktif}"
-      class="lapis block w-full min-w-0 rounded-2xl p-4 text-left sm:p-5 ${aktif ? "bg-primary-container text-on-primary-container" : "bg-surface-mid"} ${k.status === "tolak" ? "ditolak" : ""}">
-      <span class="block text-lg leading-7 break-words ${k.status === "tolak" ? "line-through opacity-75" : ""}">${esc(k.teks)}</span>
-      <span class="mt-4 flex flex-wrap items-center gap-3 text-sm"><span class="font-medium tabular-nums">${jam(k.mulai)}</span><span>${Math.round(k.durasi)} detik</span>${tanpaJudul}${labelStatus(k)}</span>
-    </button>`;
+function barisKlip(k) {
+  const judul = k.hook ?? k.judul;
+  return `<li><button type="button" id="tanda-${esc(k.id)}" data-aksi="pilih" data-id="${esc(k.id)}" aria-pressed="${k.id === klipAktif}" class="baris-klip">
+      <span class="block leading-6 font-semibold break-words ${k.status === "tolak" ? "line-through" : ""}">${judul ? esc(judul) : PERLU_DIISI}</span>
+      <span class="mt-2 flex flex-wrap items-center justify-between gap-2"><span class="redup text-sm tabular-nums">${Math.round(k.durasi)} detik, mulai ${jam(k.mulai)}</span>${labelStatus(k)}</span>
+    </button></li>`;
 }
+
+const kutipan = (k) => `<button type="button" id="kutipan-${esc(k.id)}" data-aksi="pilih" data-id="${esc(k.id)}" aria-pressed="${k.id === klipAktif}" class="kutipan"><span class="mr-3 text-sm font-semibold tabular-nums">${jam(k.mulai)}</span>${esc(k.teks)}</button>`;
 
 // Hanya paragraf yang menempel ke klip yang tampil, supaya video panjang tetap mudah dibaca.
 function selaNaskah(isi, kunci) {
@@ -104,7 +107,7 @@ function selaNaskah(isi, kunci) {
   const tengah = isi.slice(1, -1);
   return `${paragraf(isi[0])}
     <details data-jeda="${esc(kunci)}" ${jedaTerbuka.has(kunci) ? "open" : ""}>
-      <summary class="tombol teks ml-1 list-none sm:ml-2">${ikon("unfold_more")}Bagian ${jam(tengah[0].awal)} sampai ${jam(isi.at(-1).awal)}</summary>
+      <summary class="tombol teks ml-4 list-none">${ikon("unfold_more")}Bagian ${jam(tengah[0].awal)} sampai ${jam(isi.at(-1).awal)}</summary>
       <div class="mt-5 grid gap-5">${tengah.map(paragraf).join("")}</div>
     </details>
     ${paragraf(isi.at(-1))}`;
@@ -116,7 +119,7 @@ function naskah(sumber, daftar) {
     const n = sisa.findIndex((p) => p.awal >= batas);
     return sisa.splice(0, n < 0 ? sisa.length : n);
   };
-  return daftar.map((k, i) => selaNaskah(ambil(k.mulai), `${sumber.id}-${i}`) + kartu(k)).join("")
+  return daftar.map((k, i) => selaNaskah(ambil(k.mulai), `${sumber.id}-${i}`) + kutipan(k)).join("")
     + selaNaskah(ambil(Infinity), `${sumber.id}-akhir`);
 }
 
@@ -136,26 +139,22 @@ function lepasPemutar(ya) {
 
 function pratinjau(k) {
   const alamat = berkasVideo.get(k.id);
-  if (menulisJudul) return `<div class="mx-auto flex aspect-[9/16] w-52 items-center justify-center rounded-xl bg-on-surface p-4 text-center text-sm text-white">Judul sedang ditulis ulang</div>`;
-  if (alamat) return `<video controls playsinline src="${alamat}" class="mx-auto aspect-[9/16] w-52 rounded-xl bg-on-surface"></video>`;
-  const kata = k.teks.split(" ").slice(0, 4);
-  return `<div class="mx-auto flex aspect-[9/16] w-52 flex-col justify-end rounded-xl bg-on-surface p-4 text-center text-white">
-      <p class="mb-14 text-xl leading-tight font-medium">${kata.map((w, i) => i === 1 ? `<span class="text-primary-container">${esc(w)}</span>` : esc(w)).join(" ")}</p>
-      <p class="text-sm">${pakaiServer ? "Video klip ini sudah diganti atau dihapus" : "Buka lagi folder hasil untuk memutar video"}</p>
-    </div>`;
+  if (menulisJudul) return `<div class="flex aspect-[9/16] w-full items-center justify-center rounded-[20px] bg-black p-4 text-center text-sm text-white">Judul sedang ditulis ulang</div>`;
+  if (alamat) return `<video controls playsinline src="${alamat}" class="aspect-[9/16] w-full rounded-[20px] bg-black"></video>`;
+  return `<div class="flex aspect-[9/16] w-full items-center justify-center rounded-[20px] bg-black p-4 text-center text-sm text-white">${pakaiServer ? "Video klip ini sudah diganti atau dihapus" : "Buka lagi folder hasil untuk memutar video"}</div>`;
 }
 
 function tindakan(k) {
-  if (k.status === "tolak") return `<button type="button" id="kembalikan" data-aksi="status" data-nilai="baru" class="tombol tonal mt-5 w-full">Kembalikan klip</button>`;
+  if (k.status === "tolak") return `<button type="button" id="kembalikan" data-aksi="status" data-nilai="baru" class="tombol tonal w-full">Kembalikan klip</button>`;
   const setuju = k.status === "setuju";
-  const lain = `<div class="mt-2 flex flex-wrap justify-center gap-1">
+  const lain = `<div class="mt-3 flex flex-wrap gap-2">
       <button type="button" id="setuju" data-aksi="status" data-nilai="${setuju ? "baru" : "setuju"}" class="tombol teks">${setuju ? "Batalkan persetujuan" : "Setujui saja"}</button>
       <button type="button" id="tolak" data-aksi="status" data-nilai="tolak" class="tombol teks">Tolak</button></div>`;
-  if (!S.akun.length) return `<button type="button" data-aksi="buka-akun" class="tombol penuh mt-5 w-full">${ikon("person_add")}Tambah akun untuk menjadwalkan</button>${lain}`;
-  return `<form data-form="jadwal" class="mt-6 grid gap-5">
-      <label class="kolom"><span class="nama">Akun</span><select name="akun" class="isian truncate pr-12">${S.akun.map((a) => `<option value="${esc(a.id)}">${esc(a.nama)}, ${esc(a.platform)}${a.terhubung ? " (otomatis)" : ""}</option>`).join("")}</select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+  if (!S.akun.length) return `<button type="button" data-aksi="buka-akun" class="tombol penuh w-full">${ikon("person_add")}Tambah akun untuk menjadwalkan</button>${lain}`;
+  return `<form data-form="jadwal" class="grid gap-4">
+      <label class="kolom"><span class="nama">Akun</span><select name="akun" class="isian truncate pr-12">${S.akun.map((a) => `<option value="${esc(a.id)}">${esc(a.nama)}${a.terhubung ? " (YouTube, otomatis)" : `, ${esc(a.platform)}`}</option>`).join("")}</select><span class="ikon pointer-events-none absolute right-4 bottom-3" aria-hidden="true">arrow_drop_down</span></label>
       <label class="kolom"><span class="nama">Waktu</span><input name="waktu" type="datetime-local" required value="${hariKe(1, 19)}" class="isian"></label>
-      ${S.akun.some((a) => a.terhubung) ? `<p class="px-3 text-sm text-on-surface-variant">Akun bertanda otomatis: klip langsung diunggah ke YouTube dan tayang untuk umum pada waktu ini. Caption menjadi judulnya.</p>` : ""}
+      ${S.akun.some((a) => a.terhubung) ? `<p class="text-sm leading-6 text-on-surface-variant">Akun bertanda otomatis: klip langsung diunggah ke YouTube dan tayang untuk umum pada waktu ini. Caption menjadi judulnya.</p>` : ""}
       <button class="tombol penuh">${ikon("event_available")}${setuju ? "Jadwalkan" : "Setujui dan jadwalkan"}</button>
     </form>${lain}`;
 }
@@ -167,12 +166,12 @@ const adaJadwal = (k) => S.jadwal.some((j) => j.klipId === k.id);
 
 function formJudul(k) {
   const judul = k.hook ?? k.judul ?? "";
-  if (!pakaiServer) return judul ? `<p class="mt-4 px-3 text-sm break-words text-on-surface-variant">Judul di video: <span class="text-on-surface">${esc(judul)}</span></p>` : "";
+  if (!pakaiServer) return judul ? `<p class="text-sm break-words text-on-surface-variant">Judul di video: <span class="text-on-surface">${esc(judul)}</span></p>` : "";
   const isi = drafJudul.get(k.id) ?? judul;
-  return `<form data-form="judul" class="mt-6">
-      <label class="kolom"><span class="nama">Judul di video</span><input id="judul-klip" name="judul" value="${esc(isi)}" placeholder="${PERLU_DIISI}" autocomplete="off" aria-describedby="hitung-judul" class="isian"></label>
-      <p id="hitung-judul" class="mt-1 px-3 text-sm text-on-surface-variant">${hitungJudul(isi)}</p>
-      <div class="flex flex-wrap gap-1"><button id="simpan-judul" class="tombol teks">Simpan judul</button>
+  return `<form data-form="judul">
+      <label class="kolom"><span class="nama">Judul di video</span><textarea id="judul-klip" name="judul" rows="1" placeholder="${PERLU_DIISI}" autocomplete="off" aria-describedby="hitung-judul" class="isian block field-sizing-content resize-none py-2.5">${esc(isi)}</textarea></label>
+      <p id="hitung-judul" class="mt-1.5 text-sm text-on-surface-variant">${hitungJudul(isi)}</p>
+      <div class="mt-3 flex flex-wrap gap-2"><button id="simpan-judul" class="tombol teks">Simpan judul</button>
       <button type="button" id="ulang-judul" data-aksi="ulang-judul" class="tombol teks">Buat ulang judul</button></div>
     </form>`;
 }
@@ -205,23 +204,31 @@ async function ubahJudul(sumber, daftar, isian, buat) {
 
 function panel(k, daftar) {
   const i = daftar.indexOf(k);
-  const geser = (tujuan, teks, id, gambarIkon) => `<button type="button" id="${id}" class="lapis grid size-10 place-items-center rounded-full pointer-coarse:size-12" aria-label="${teks}" ${tujuan ? `data-aksi="loncat" data-id="${esc(tujuan.id)}"` : "disabled"}>${ikon(gambarIkon)}</button>`;
+  const geser = (tujuan, teks, id, gambarIkon) => `<button type="button" id="${id}" class="lapis grid size-10 place-items-center rounded-full border border-outline-variant pointer-coarse:size-12" aria-label="${teks}" ${tujuan ? `data-aksi="loncat" data-id="${esc(tujuan.id)}"` : "disabled"}>${ikon(gambarIkon)}</button>`;
   const jadwal = S.jadwal.filter((j) => j.klipId === k.id);
   return `
-    <div class="mx-auto max-w-md">
-      <div class="flex items-center justify-between">
-        <h2 class="text-[22px]">Klip ${i + 1} dari ${daftar.length}</h2>
-        <div class="flex gap-1">${geser(daftar[i - 1], "Klip sebelumnya", "mundur", "chevron_left")}${geser(daftar[i + 1], "Klip berikutnya", "maju", "chevron_right")}</div>
+    <div class="mx-auto max-w-lg">
+      <div class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-4 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:gap-5">
+        ${pratinjau(k)}
+        <div class="flex min-w-0 flex-col items-start gap-3">
+          <h2 class="text-sm font-medium text-on-surface-variant">Klip ${i + 1} dari ${daftar.length}</h2>
+          <p><span class="text-5xl font-extralight tabular-nums">${Math.round(k.durasi)}</span> <span class="text-sm text-on-surface-variant">detik</span></p>
+          ${labelStatus(k)}
+          <div class="mt-auto flex gap-2">${geser(daftar[i - 1], "Klip sebelumnya", "mundur", "chevron_left")}${geser(daftar[i + 1], "Klip berikutnya", "maju", "chevron_right")}</div>
+          ${berkasVideo.has(k.id) ? `<a id="unduh" class="tombol teks" href="${esc(alamatUnduh(k))}" download="${esc(`${k.sumberId}_${k.file}`)}">Unduh klip</a>` : ""}
+        </div>
       </div>
-      <div class="mt-3">${pratinjau(k)}</div>
-      ${formJudul(k)}
-      <label class="kolom mt-6"><span class="nama">Caption</span><textarea id="caption" rows="3" class="isian py-4">${esc(k.caption)}</textarea></label>
-      <div class="flex flex-wrap items-center gap-1"><button type="button" id="salin" data-aksi="salin" class="tombol teks">${ikon("content_copy")}Salin caption</button>
-      ${berkasVideo.has(k.id) ? `<a id="unduh" class="tombol teks" href="${esc(alamatUnduh(k))}" download="${esc(`${k.sumberId}_${k.file}`)}">Unduh klip</a>` : ""}</div>
-      ${jadwal.length ? `<ul class="mt-2 px-3 text-sm">${jadwal.map((j) => `<li class="py-0.5"><span class="font-medium">${esc(cariAkun(j.akunId)?.nama)}</span>, ${j.kirim === "gagal" ? "gagal dikirim" : j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
-      ${tindakan(k)}
+      <div class="mt-6 grid gap-6">
+        ${formJudul(k)}
+        <div><label class="kolom"><span class="nama">Caption</span><textarea id="caption" rows="3" class="isian block py-3">${esc(k.caption)}</textarea></label>
+          <button type="button" id="salin" data-aksi="salin" class="tombol teks mt-3">${ikon("content_copy")}Salin caption</button></div>
+        ${jadwal.length ? `<ul class="grid gap-1 text-sm">${jadwal.map((j) => `<li><span class="font-semibold">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}</span>, ${j.kirim === "gagal" ? "gagal dikirim" : j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
+        <div>${tindakan(k)}</div>
+      </div>
     </div>`;
 }
+
+let transkripTerbuka = matchMedia("(min-width: 80rem)").matches;
 
 function halamanKlip() {
   const sumber = S.sumber.find((s) => s.id === sumberAktif);
@@ -230,25 +237,26 @@ function halamanKlip() {
   const k = daftar.find((x) => x.id === klipAktif) || daftar[0];
   if (!k) return kosong("Folder ini tidak berisi klip", "Jalankan main.py lagi, lalu buka folder hasilnya.");
   klipAktif = k.id;
-  const judul = S.sumber.length > 1
-    ? `<h1 class="sr-only">${esc(sumber.nama)}</h1><label class="kolom"><span class="nama">Video</span><select id="sumber" class="isian truncate pr-12">${S.sumber.map((s) => `<option value="${esc(s.id)}" ${s.id === sumber.id ? "selected" : ""}>${esc(s.nama)}</option>`).join("")}</select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>`
-    : `<h1 class="text-[28px] leading-9 break-words">${esc(sumber.nama)}</h1>`;
-  const chip = Object.entries(SARINGAN).map(([kunci, [nama, cocok]]) => {
-    const aktif = kunci === saringan;
-    return `<button type="button" id="saring-${kunci}" data-aksi="saring" data-nilai="${kunci}" aria-pressed="${aktif}" class="lapis label-status pointer-coarse:min-h-12 ${aktif ? "bg-secondary-container" : "border border-outline-variant text-on-surface-variant"}">${aktif ? ikon("check") : ""}${nama} ${daftar.filter(cocok).length}</button>`;
-  }).join("");
+  const pilihan = S.sumber.length > 1
+    ? `<label class="tombol teks shrink-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-white">Ganti video<span class="ikon" aria-hidden="true">arrow_drop_down</span><select id="sumber" aria-label="Ganti video" class="absolute inset-0 w-full opacity-0">${S.sumber.map((s) => `<option value="${esc(s.id)}" ${s.id === sumber.id ? "selected" : ""}>${esc(namaTampil(s.nama))}</option>`).join("")}</select></label>` : "";
+  const chip = Object.entries(SARINGAN).map(([kunci, [nama, cocok]]) => `<button type="button" id="saring-${kunci}" data-aksi="saring" data-nilai="${kunci}" aria-pressed="${kunci === saringan}" class="saringan">${nama}<span class="tabular-nums">${daftar.filter(cocok).length}</span></button>`).join("");
   const cocok = daftar.filter(SARINGAN[saringan][1]);
-  const isi = saringan === "semua" ? naskah(sumber, daftar)
-    : cocok.map(kartu).join("") || `<p class="px-4 text-on-surface-variant sm:px-5">Tidak ada klip di saringan ini.</p>`;
   return `
-    <div class="grid lg:grid-cols-[minmax(0,1fr)_25rem]">
-      <section class="px-4 py-6 lg:px-10" aria-label="Naskah video">
-        <div class="mx-auto max-w-2xl">${judul}
-          <div class="mt-4 mb-6 flex flex-wrap items-center gap-2">${chip}${pakaiServer ? `<button type="button" id="ulang-semua-judul" data-aksi="ulang-semua-judul" class="tombol teks">Buat ulang semua judul</button>` : ""}</div>
-          <div class="grid gap-5">${isi}</div>
-        </div>
-      </section>
-      <aside id="panel" aria-label="Klip terpilih" style="--latar: var(--color-surface-low)" class="bg-surface-low px-4 py-6 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:px-6">${panel(k, daftar)}</aside>
+    <div class="flex flex-col gap-4 px-4 pb-6 lg:h-[calc(100dvh-5.25rem)] lg:min-h-[44rem] lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 class="min-w-0 flex-1 basis-80 text-2xl leading-tight font-light text-balance break-words lg:text-[34px]">${esc(namaTampil(sumber.nama))}</h1>${pilihan}
+      </div>
+      <div class="flex flex-wrap items-center gap-2">${chip}${pakaiServer ? `<button type="button" id="ulang-semua-judul" data-aksi="ulang-semua-judul" class="tombol teks md:ml-auto">Buat ulang semua judul</button>` : ""}</div>
+      <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_28rem]">
+        <section class="putih min-h-0 rounded-[28px] p-3 max-xl:lg:overflow-y-auto xl:grid xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:grid-rows-[minmax(0,1fr)] xl:gap-3" id="terang">
+          <ul id="daftar-klip" aria-label="Daftar klip" class="grid content-start gap-1 xl:overflow-y-auto">${cocok.map(barisKlip).join("") || `<li class="p-4 text-on-surface-variant">Tidak ada klip di saringan ini.</li>`}</ul>
+          <details id="transkrip" ${transkripTerbuka ? "open" : ""} class="min-h-0 border-outline-variant max-xl:mt-3 max-xl:border-t max-xl:pt-3 xl:flex xl:flex-col xl:border-l xl:pl-3">
+            <summary class="flex min-h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold">${ikon("unfold_more")}Transkrip</summary>
+            <div id="naskah" class="grid gap-4 pt-1 pb-3 xl:h-full xl:overflow-y-auto">${naskah(sumber, daftar)}</div>
+          </details>
+        </section>
+        <aside id="panel" aria-label="Klip terpilih" class="panel min-h-0 p-5 lg:overflow-y-auto">${panel(k, daftar)}</aside>
+      </div>
     </div>`;
 }
 
@@ -404,9 +412,9 @@ const HALAMAN = { klip: halamanKlip, jadwal: halamanJadwal, hasil: halamanHasil,
 function gambar() {
   const rute = HALAMAN[location.hash.slice(1)] ? location.hash.slice(1) : "klip";
   const fokus = document.activeElement?.id;
-  const gulir = $("#panel")?.scrollTop;
+  const gulir = ["#panel", "#daftar-klip", "#naskah", "#terang"].map((s) => [s, $(s)?.scrollTop]);
   $("#isi").innerHTML = HALAMAN[rute]();
-  if (gulir && $("#panel")) $("#panel").scrollTop = gulir;
+  for (const [s, atas] of gulir) if (atas && $(s)) $(s).scrollTop = atas;
   document.querySelectorAll(".menu").forEach((a) => {
     if (a.hash === `#${rute}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -424,17 +432,29 @@ function tambahJadwal(klipId, akunId, waktu) {
   S.jadwal.push({ id: idBaru(), klipId, akunId, waktu, status: "antre", views: null });
 }
 
+// Menggulir daftar dan transkrip ke klip terpilih, tanpa ikut menggulir halamannya.
+function tunjukkanKlip() {
+  if (!matchMedia("(min-width: 80rem)").matches) return;
+  for (const [wadah, awalan] of [["#daftar-klip", "tanda"], ["#naskah", "kutipan"]]) {
+    const kotak = $(wadah), isi = document.getElementById(`${awalan}-${klipAktif}`);
+    if (!kotak || !isi) continue;
+    const a = isi.getBoundingClientRect(), b = kotak.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) kotak.scrollTop += a.top - b.top - 12;
+  }
+}
+
 const AKSI = {
   pilih(d) {
     klipAktif = d.id;
     gambar();
-    // Di layar sempit panel ada di bawah naskah.
+    tunjukkanKlip();
+    // Di layar sempit panel ada di bawah daftar.
     if (!matchMedia("(min-width: 64rem)").matches) $("#panel").scrollIntoView();
   },
   loncat(d) {
     klipAktif = d.id;
     gambar();
-    if (matchMedia("(min-width: 64rem)").matches) document.getElementById(`tanda-${d.id}`)?.scrollIntoView({ block: "center" });
+    tunjukkanKlip();
   },
   saring(d) { saringan = d.nilai; gambar(); },
   "buka-akun"() { $("#dialog-akun").showModal(); },
@@ -503,9 +523,15 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("toggle", (e) => {
+  if (e.target.id === "transkrip") transkripTerbuka = e.target.open;
   const kunci = e.target.dataset?.jeda;
   if (kunci) jedaTerbuka[e.target.open ? "add" : "delete"](kunci);
 }, true);
+
+// Judul bisa tampil dua baris, tetapi isinya tetap satu baris: Enter berarti simpan.
+document.addEventListener("keydown", (e) => {
+  if (e.target.id === "judul-klip" && e.key === "Enter") { e.preventDefault(); e.target.form.requestSubmit(); }
+});
 
 document.addEventListener("input", (e) => {
   if (e.target.id === "judul-klip") {
@@ -517,7 +543,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (t.id === "sumber") { sumberAktif = t.value; klipAktif = null; gambar(); }
+  if (t.id === "sumber") { sumberAktif = t.value; klipAktif = null; gambar(); for (const s of ["#daftar-klip", "#naskah", "#terang", "#panel"]) $(s).scrollTop = 0; tunjukkanKlip(); }
   if (t.dataset.views) {
     const n = Math.floor(Number(t.value));
     S.jadwal.find((j) => j.id === t.dataset.views).views = t.value === "" || !(n >= 0) ? null : n;
@@ -531,7 +557,7 @@ document.addEventListener("submit", (e) => {
   const f = Object.fromEntries(new FormData(e.target));
   if (e.target.dataset.form === "proses") return mulaiProses(f);
   if (e.target.dataset.form === "judul") {
-    const k = cariKlip(klipAktif), judul = f.judul.trim();
+    const k = cariKlip(klipAktif), judul = f.judul.trim().replace(/\s+/g, " ");
     if (!judul) return pesan("Judulnya masih kosong.");
     if (judul.length > HURUF_JUDUL) return pesan(`Judul paling panjang ${HURUF_JUDUL} huruf.`);
     if (judul === k.hook) return pesan("Judulnya belum berubah.");

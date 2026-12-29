@@ -6,8 +6,8 @@
 <title>Cliper</title>
 <style>
   @font-face {
-    font-family: "Roboto"; font-weight: 400 500; font-display: swap;
-    src: url("vendor/roboto.woff2") format("woff2");
+    font-family: "Plus Jakarta Sans"; font-weight: 200 800; font-display: swap;
+    src: url("vendor/plus-jakarta-sans.woff2") format("woff2");
   }
   /* Font ini hanya berisi ikon yang dipakai. Ikon baru perlu unduh ulang dari Google Fonts dengan icon_names. */
   @font-face {
@@ -17,91 +17,119 @@
 </style>
 <script src="vendor/tailwind.js"></script>
 <style type="text/tailwindcss">
-  /* Peran warna Material 3, diturunkan dari kuning subtitle di main.py. */
+  /* Lime hanya untuk tombol utama, menu aktif, klip terpilih, dan bar progres. */
   @theme {
-    --font-sans: "Roboto", "Segoe UI", sans-serif;
-    --color-primary: #6a5f00;
-    --color-on-primary: #ffffff;
-    --color-primary-container: #fbe442;
-    --color-on-primary-container: #201c00;
-    --color-secondary-container: #ece3bd;
-    --color-tertiary-container: #c4ecd2;
-    --color-on-tertiary-container: #0a2013;
-    --color-error: #b3261e;
-    --color-surface: #fdfcf6;
-    --color-surface-low: #f7f5ee;
-    --color-surface-mid: #f1efe8;
-    --color-surface-high: #ebe9e2;
-    --color-on-surface: #1c1b17;
-    --color-on-surface-variant: #4a4739;
-    --color-outline: #7b7768;
-    --color-outline-variant: #cbc7b5;
-    --color-inverse-surface: #31302b;
-    --color-inverse-on-surface: #f4f0e7;
+    --font-sans: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+    --color-primary: #a6f51d;
+    --color-on-primary: #121a08;
+    --color-primary-container: #a6f51d;
+    --color-on-primary-container: #121a08;
+    --color-secondary-container: #3b4354;
+    --color-tertiary-container: #264566;
+    --color-on-tertiary-container: #dcecff;
+    --color-error: #ffa59d;
+    --color-surface: #252a35;
+    --color-surface-low: #252a35;
+    --color-surface-mid: #2e3442;
+    --color-surface-high: #39404f;
+    --color-on-surface: #f3f6fb;
+    --color-on-surface-variant: #b6bfce;
+    --color-outline: #7f8aa0;
+    --color-outline-variant: #3d4556;
+    --color-inverse-surface: #0d111b;
+    --color-inverse-on-surface: #f3f6fb;
   }
   @layer base {
-    body { @apply bg-surface font-sans text-on-surface; }
+    html { color-scheme: dark; scrollbar-color: #5b667b transparent; }
+    * { scrollbar-width: thin; }
+    body { @apply font-sans text-on-surface; background: #0d111b linear-gradient(165deg, #0d111b, #1c2638) fixed; }
     button, select, summary { @apply cursor-pointer; }
-    button:disabled { @apply cursor-default opacity-40; }
-    :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+    button:disabled { @apply cursor-not-allowed opacity-45; }
+    option { background: #252a35; color: #f3f6fb; }
+    :focus-visible { outline: 3px solid #f3f6fb; outline-offset: 2px; }
+    ::selection { background: #a6f51d; color: #121a08; }
   }
-  /* Lapisan hover dan tekan khas Material. */
+  /* Panel terang: peran warna yang sama, nilainya dibalik. Isi di dalamnya tidak perlu tahu. */
+  @layer components {
+    .putih {
+      color-scheme: light; background: #fff; color: #141923;
+      --color-surface: #fff; --color-surface-low: #f3f5f8; --color-surface-mid: #f3f5f8; --color-surface-high: #e6e9ef;
+      --color-on-surface: #141923; --color-on-surface-variant: #525b6b;
+      --color-outline: #747e8f; --color-outline-variant: #dde1e8; --color-secondary-container: #e6e9ef;
+      --color-tertiary-container: #dcebfb; --color-on-tertiary-container: #17395c; --color-error: #b3261e;
+      scrollbar-color: #b9c0cc transparent;
+    }
+    .putih :focus-visible { outline-color: #141923; }
+  }
+  /* Lapisan tipis saat disentuh mouse atau ditekan. */
   @utility lapis {
-    position: relative;
+    position: relative; transition: background-color .15s, color .15s;
     &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; }
-    &:not(:disabled):hover::after { opacity: .08; }
-    &:not(:disabled):active::after { opacity: .12; }
+    &:not(:disabled):hover::after { opacity: .1; }
+    &:not(:disabled):active::after { opacity: .18; }
   }
   @layer components {
     .ikon {
       font-family: "Material Symbols Outlined"; font-size: 24px; line-height: 1; font-weight: 400;
       width: 1em; height: 1em; overflow: hidden; white-space: nowrap; flex-shrink: 0; font-feature-settings: "liga";
     }
-    .tombol { @apply lapis inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium pointer-coarse:min-h-12; }
-    .penuh { @apply bg-primary text-on-primary; }
+    .tombol { @apply lapis inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-semibold pointer-coarse:min-h-12; }
+    .penuh { @apply min-h-12 bg-primary text-on-primary; }
     .tonal { @apply bg-secondary-container text-on-surface; }
-    .teks { @apply px-3 text-primary; }
-    .label-status { @apply inline-flex min-h-8 items-center gap-2 rounded-lg px-3 py-1 text-sm font-medium; }
-    .label-status .ikon { font-size: 18px; }
-    .pilihan-sumber { @apply lapis flex min-h-10 cursor-pointer items-center justify-center px-3 text-center pointer-coarse:min-h-12; }
-    .pilihan-sumber:has(:checked) { @apply bg-secondary-container; }
-    .pilihan-sumber:has(:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: -3px; }
+    .teks { @apply border border-outline-variant px-4 font-medium text-on-surface; }
+    .label-status { @apply inline-flex min-h-7 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium; }
+    .label-status .ikon { font-size: 16px; }
+    .saringan { @apply lapis inline-flex min-h-10 items-center gap-2 rounded-full border border-outline-variant bg-surface px-4 text-sm font-medium pointer-coarse:min-h-12; }
+    .saringan[aria-pressed="true"] { @apply border-transparent bg-white text-[#141923]; }
+    .pilihan-sumber { @apply lapis flex min-h-10 cursor-pointer items-center justify-center rounded-full px-3 text-center pointer-coarse:min-h-12; }
+    .pilihan-sumber:has(:checked) { @apply bg-white text-[#141923]; }
+    .pilihan-sumber:has(:focus-visible) { outline: 3px solid #f3f6fb; outline-offset: 2px; }
     .kolom { @apply relative block; }
-    .kolom > .nama { @apply absolute -top-2 left-3 px-1 text-xs text-on-surface-variant; background: var(--latar, var(--color-surface)); }
-    .isian { @apply min-h-14 w-full appearance-none rounded border border-outline bg-transparent px-4 text-base outline-none; }
-    .isian:focus { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
-    .menu { @apply flex flex-col items-center gap-1 text-xs font-medium text-on-surface-variant; }
-    .menu .ikon-menu { @apply lapis grid h-8 w-14 place-items-center rounded-full; }
-    .menu[aria-current="page"] { @apply text-on-surface; }
-    .menu[aria-current="page"] .ikon-menu { @apply bg-secondary-container; }
-    .menu[aria-current="page"] .ikon { font-variation-settings: "FILL" 1; }
+    .kolom > .nama { @apply mb-1.5 block text-xs font-medium text-on-surface-variant; }
+    .isian { @apply min-h-12 w-full appearance-none rounded-2xl border border-outline bg-transparent px-4 text-base outline-none; }
+    .isian:hover { border-color: var(--color-on-surface-variant); }
+    .isian:focus { border-color: var(--color-on-surface); box-shadow: inset 0 0 0 1px var(--color-on-surface); }
+    .isian::placeholder { color: var(--color-on-surface-variant); opacity: 1; }
+    .panel { @apply rounded-[24px] border border-outline-variant bg-surface; scrollbar-color: #5b667b transparent; }
+    .menu { @apply lapis flex min-h-10 items-center justify-center rounded-full px-5 text-sm font-medium text-on-surface pointer-coarse:min-h-12; }
+    .menu[aria-current="page"] { @apply bg-primary font-semibold text-on-primary; }
+    #transkrip::details-content { min-height: 0; flex: 1; }
+    /* Baris daftar klip dan penandanya di transkrip. */
+    .baris-klip { @apply lapis block w-full min-w-0 rounded-[20px] px-4 py-3.5 text-left; }
+    .baris-klip[aria-pressed="true"], .kutipan[aria-pressed="true"] { @apply bg-primary text-on-primary; }
+    .redup { color: var(--color-on-surface-variant); }
+    [aria-pressed="true"] > * > .redup { color: inherit; }
+    .baris-klip[aria-pressed="true"] .label-status { @apply border-transparent bg-[#141923] text-white; }
+    .kutipan { @apply lapis block w-full min-w-0 rounded-2xl bg-surface-mid px-4 py-3 text-left leading-7 break-words; }
   }
+  @media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; } }
 </style>
 </head>
-<body class="min-h-screen md:flex">
-  <div class="md:sticky md:top-0 md:flex md:h-screen md:w-24 md:shrink-0 md:flex-col md:items-center md:gap-8 md:bg-surface-low md:pt-6">
-    <button id="buka" type="button" class="lapis fixed! right-4 bottom-24 z-10 flex min-h-14 items-center gap-3 rounded-2xl bg-primary-container px-5 text-sm font-medium text-on-primary-container shadow-lg md:relative! md:inset-auto md:w-20 md:flex-col md:gap-1 md:px-1 md:py-3 md:text-xs md:shadow-none">
+<body class="min-h-screen">
+  <header class="mx-auto grid max-w-[100rem] grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 md:grid-cols-[1fr_auto_1fr] lg:px-8">
+    <span class="text-[22px] font-light tracking-tight">Cliper</span>
+    <nav aria-label="Menu utama" class="order-3 col-span-2 grid grid-cols-4 gap-1 rounded-full border border-outline-variant bg-surface p-1 md:order-none md:col-span-1 md:flex">
+      <a class="menu max-md:px-1" href="#klip">Klip</a>
+      <a class="menu max-md:px-1" href="#jadwal">Jadwal</a>
+      <a class="menu max-md:px-1" href="#hasil">Hasil</a>
+      <a class="menu max-md:px-1" href="#kuota">Kuota</a>
+    </nav>
+    <button id="buka" type="button" class="tombol penuh justify-self-end px-6">
       <span class="ikon" aria-hidden="true">folder_open</span><span>Buka folder hasil</span></button>
     <input id="folder" type="file" webkitdirectory multiple hidden>
-    <nav aria-label="Menu utama" class="fixed inset-x-0 bottom-0 z-10 grid h-20 grid-cols-4 bg-surface-mid pt-3 md:static md:flex md:h-auto md:flex-col md:gap-3 md:bg-transparent md:pt-0">
-      <a class="menu" href="#klip"><span class="ikon-menu"><span class="ikon" aria-hidden="true">movie</span></span>Klip</a>
-      <a class="menu" href="#jadwal"><span class="ikon-menu"><span class="ikon" aria-hidden="true">calendar_month</span></span>Jadwal</a>
-      <a class="menu" href="#hasil"><span class="ikon-menu"><span class="ikon" aria-hidden="true">bar_chart</span></span>Hasil</a>
-      <a class="menu" href="#kuota"><span class="ikon-menu"><span class="ikon" aria-hidden="true">info</span></span>Kuota</a>
-    </nav>
-  </div>
-  <div class="min-w-0 pb-44 md:flex-1 md:pb-0">
-    <section id="proses" hidden aria-label="Pemrosesan video" class="bg-secondary-container px-4 py-4 lg:px-10">
+  </header>
+  <div class="mx-auto max-w-[100rem] min-w-0">
+    <section id="proses" hidden aria-label="Pemrosesan video" class="panel mx-4 mb-4 px-5 py-4 lg:mx-8">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p id="proses-teks" class="min-w-0 flex-1 basis-60 break-words"></p>
         <button type="button" id="proses-tombol" class="tombol teks"></button>
       </div>
-      <progress id="proses-batang" max="100" aria-label="Kemajuan" class="mt-2 block h-1 w-full appearance-none overflow-hidden rounded-full bg-surface-high [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-high [&::-webkit-progress-value]:bg-primary"></progress>
+      <progress id="proses-batang" max="100" aria-label="Kemajuan" class="mt-3 block h-2 w-full appearance-none overflow-hidden rounded-full bg-surface-high [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-high [&::-webkit-progress-value]:bg-primary"></progress>
     </section>
     <main id="isi"></main>
   </div>
 
-  <dialog id="dialog-yakin" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-surface-high p-6 text-on-surface backdrop:bg-black/40" aria-labelledby="judul-yakin">
+  <dialog id="dialog-yakin" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] border border-outline-variant bg-surface p-6 text-on-surface backdrop:bg-[#0d111b]/75" aria-labelledby="judul-yakin">
     <h2 id="judul-yakin" class="text-2xl">Ubah klip terjadwal?</h2>
     <p id="teks-yakin" class="mt-3 text-sm text-on-surface-variant"></p>
     <form method="dialog" class="mt-6 flex justify-end gap-2">
@@ -110,12 +138,12 @@
     </form>
   </dialog>
 
-  <dialog id="dialog-akun" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-surface-high p-6 text-on-surface backdrop:bg-black/40" style="--latar: var(--color-surface-high)" aria-labelledby="judul-akun">
+  <dialog id="dialog-akun" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] border border-outline-variant bg-surface p-6 text-on-surface backdrop:bg-[#0d111b]/75" aria-labelledby="judul-akun">
     <h2 id="judul-akun" class="text-2xl">Tambah akun</h2>
     <p class="mt-3 text-sm text-on-surface-variant">Akun baru dicatat, belum tersambung ke platformnya. Jangan masukkan kata sandi.</p>
     <form data-form="akun" class="mt-6 grid gap-5">
       <label class="kolom"><span class="nama">Nama akun</span><input name="nama" required maxlength="60" class="isian"></label>
-      <label class="kolom"><span class="nama">Platform</span><select name="platform" class="isian pr-12"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+      <label class="kolom"><span class="nama">Platform</span><select name="platform" class="isian pr-12"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option></select><span class="ikon pointer-events-none absolute right-4 bottom-3" aria-hidden="true">arrow_drop_down</span></label>
       <label class="kolom"><span class="nama">Topik</span><input name="niche" required maxlength="80" class="isian"></label>
       <div class="flex justify-end gap-2">
         <button type="button" data-aksi="tutup-akun" class="tombol teks">Batal</button>
@@ -124,19 +152,19 @@
     </form>
   </dialog>
 
-  <dialog id="dialog-proses" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-surface-high p-6 text-on-surface backdrop:bg-black/40" style="--latar: var(--color-surface-high)" aria-labelledby="judul-proses">
+  <dialog id="dialog-proses" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] border border-outline-variant bg-surface p-6 text-on-surface backdrop:bg-[#0d111b]/75" aria-labelledby="judul-proses">
     <h2 id="judul-proses" class="text-2xl">Proses video</h2>
     <p class="mt-3 text-sm text-on-surface-variant">Video diproses di laptop ini. Suaranya dikirim ke Groq dan transkripnya ke Gemini.</p>
     <form data-form="proses" class="mt-6 grid gap-5">
       <fieldset>
         <legend class="sr-only">Sumber video</legend>
-        <div class="grid grid-cols-2 overflow-hidden rounded-full border border-outline text-sm font-medium">
+        <div class="grid grid-cols-2 gap-1 rounded-full border border-outline-variant p-1 text-sm font-medium">
           <label class="pilihan-sumber"><input type="radio" name="sumber" value="file" checked class="sr-only">File video</label>
-          <label class="pilihan-sumber border-l border-outline"><input type="radio" name="sumber" value="tautan" class="sr-only">Tautan YouTube</label>
+          <label class="pilihan-sumber"><input type="radio" name="sumber" value="tautan" class="sr-only">Tautan YouTube</label>
         </div>
       </fieldset>
       <fieldset id="sumber-file" class="min-w-0">
-        <label class="kolom"><span class="nama">Video</span><select id="pilih-video" name="video" required class="isian truncate pr-12"></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+        <label class="kolom"><span class="nama">Video</span><select id="pilih-video" name="video" required class="isian truncate pr-12"></select><span class="ikon pointer-events-none absolute right-4 bottom-3" aria-hidden="true">arrow_drop_down</span></label>
         <button type="button" id="unggah" class="tombol teks mt-1">Unggah video baru</button>
         <input id="berkas-video" type="file" accept="video/*,.mkv" hidden>
       </fieldset>
@@ -145,8 +173,8 @@
         <p class="mt-2 px-3 text-sm text-on-surface-variant">Pakai video milikmu atau yang sudah diizinkan pemiliknya.</p>
       </fieldset>
       <label class="kolom"><span class="nama">Jumlah klip</span><input name="jumlah" type="number" min="1" max="20" value="3" required class="isian"></label>
-      <label class="kolom"><span class="nama">Bahasa ucapan</span><select name="bahasa" class="isian pr-12"><option value="id">Indonesia</option><option value="en">Inggris</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
-      <label class="kolom"><span class="nama">Bentuk gambar</span><select name="mode" class="isian pr-12"><option value="wajah">Penuh layar, ikuti wajah</option><option value="blur">Gambar utuh, latar buram</option><option value="crop">Penuh layar, tetap di tengah</option></select><span class="ikon pointer-events-none absolute top-4 right-3" aria-hidden="true">arrow_drop_down</span></label>
+      <label class="kolom"><span class="nama">Bahasa ucapan</span><select name="bahasa" class="isian pr-12"><option value="id">Indonesia</option><option value="en">Inggris</option></select><span class="ikon pointer-events-none absolute right-4 bottom-3" aria-hidden="true">arrow_drop_down</span></label>
+      <label class="kolom"><span class="nama">Bentuk gambar</span><select name="mode" class="isian pr-12"><option value="wajah">Penuh layar, ikuti wajah</option><option value="blur">Gambar utuh, latar buram</option><option value="crop">Penuh layar, tetap di tengah</option></select><span class="ikon pointer-events-none absolute right-4 bottom-3" aria-hidden="true">arrow_drop_down</span></label>
       <p id="galat-proses" role="alert" class="rounded-xl border border-error px-4 py-3 text-sm break-words text-error" hidden></p>
       <p id="sisa-kuota" class="text-sm text-on-surface-variant" hidden></p>
       <div class="flex justify-end gap-2">
@@ -156,7 +184,7 @@
     </form>
   </dialog>
 
-  <div id="pesan" role="status" popover="manual" class="top-auto pointer-events-none fixed inset-x-4 bottom-24 z-20 mx-auto w-fit max-w-lg rounded bg-inverse-surface px-4 py-3.5 text-sm text-inverse-on-surface opacity-0 motion-safe:transition-opacity md:bottom-6"></div>
+  <div id="pesan" role="status" popover="manual" class="top-auto pointer-events-none fixed inset-x-4 bottom-6 z-20 mx-auto w-fit max-w-lg rounded-2xl border border-outline bg-inverse-surface px-4 py-3.5 text-sm text-inverse-on-surface opacity-0 motion-safe:transition-opacity"></div>
   <noscript>Halaman ini membutuhkan JavaScript.</noscript>
   <script src="app.js"></script>
 </body>
