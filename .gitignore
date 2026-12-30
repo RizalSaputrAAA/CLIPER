@@ -16,3 +16,6 @@ __pycache__/
 
 # Catatan pemakaian kuota
 .pakai/
+
+# Salinan web dan klip untuk Vercel, dibuat terbitkan.py
+.terbit/

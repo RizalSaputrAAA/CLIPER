@@ -34,6 +34,8 @@ let S = muat();
 let sumberAktif = S.sumber[0]?.id;
 let klipAktif = S.klip.find((k) => k.sumberId === sumberAktif)?.id;
 let pakaiServer = false; // benar bila halaman dibuka lewat server.py
+let hanyaLihat = false; // benar di web online: klip bisa ditonton, tetapi tidak diproses atau dijadwalkan
+let memuat = location.protocol.startsWith("http");
 const berkasVideo = new Map(); // id klip ke alamat video, hanya hidup selama halaman terbuka
 
 function simpan() {
@@ -223,7 +225,7 @@ function panel(k, daftar) {
         <div><label class="kolom"><span class="nama">Caption</span><textarea id="caption" rows="3" class="isian block py-3">${esc(k.caption)}</textarea></label>
           <button type="button" id="salin" data-aksi="salin" class="tombol teks mt-3">${ikon("content_copy")}Salin caption</button></div>
         ${jadwal.length ? `<ul class="grid gap-1 text-sm">${jadwal.map((j) => `<li><span class="font-semibold">${esc(cariAkun(j.akunId)?.nama ?? "Akun sudah diputus")}</span>, ${j.kirim === "gagal" ? "gagal dikirim" : j.status === "diposting" ? "sudah tayang" : singkat(j.waktu)}</li>`).join("")}</ul>` : ""}
-        <div>${tindakan(k)}</div>
+        ${hanyaLihat ? "" : `<div>${tindakan(k)}</div>`}
       </div>
     </div>`;
 }
@@ -232,6 +234,7 @@ let transkripTerbuka = matchMedia("(min-width: 80rem)").matches;
 
 function halamanKlip() {
   const sumber = S.sumber.find((s) => s.id === sumberAktif);
+  if (!sumber && memuat) return kosong("Cliper", "Memuat klip...");
   if (!sumber) return kosong("Belum ada klip", pakaiServer ? "Klik Proses video untuk membuat klip pertama." : "Jalankan main.py, lalu buka folder hasil yang dibuatnya.");
   const daftar = S.klip.filter((k) => k.sumberId === sumber.id).sort((a, b) => a.mulai - b.mulai);
   const k = daftar.find((x) => x.id === klipAktif) || daftar[0];
@@ -924,8 +927,15 @@ async function muatTayangan() {
   let semua;
   try { semua = await api("tayang/daftar.json"); } catch { return; }
   if (!Array.isArray(semua) || !semua.length) return;
+  hanyaLihat = true;
+  document.body.classList.add("hanya-lihat");
+  if (location.hash) location.hash = "klip";
+  // Klip yang sudah diturunkan dari web tidak boleh tersisa di browser penonton.
+  const ada = new Set(semua.map((h) => h.nama));
+  S.sumber = S.sumber.filter((x) => ada.has(x.id));
+  S.klip = S.klip.filter((k) => ada.has(k.sumberId));
   for (const h of semua) {
-    pasangHasil(h.nama, h.daftar, h.kata, (d) => `tayang/${encodeURIComponent(h.nama)}/${encodeURIComponent(d.file)}?v=${h.versi}`);
+    pasangHasil(h.nama, h.daftar, h.kata, (d) => `tayang/${encodeURIComponent(h.folder ?? h.nama)}/${encodeURIComponent(d.file)}?v=${h.versi}`);
   }
   simpan();
   gambar();
@@ -935,7 +945,12 @@ async function sambungServer() {
   if (!location.protocol.startsWith("http")) return;
   try {
     await api("/api/video");
-  } catch { return muatTayangan(); }
+  } catch {
+    memuat = false;
+    await muatTayangan();
+    return gambar();
+  }
+  memuat = false;
   pakaiServer = true;
   $("#buka .ikon").textContent = "movie";
   $("#buka span:last-child").textContent = "Proses video";
